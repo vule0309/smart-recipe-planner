@@ -2,7 +2,7 @@
 
 Ứng dụng di động giúp người dùng quản lý nguyên liệu đang có, nhận gợi ý món ăn từ AI, lưu món kèm cách nấu và sắp xếp thực đơn tuần.
 
-**Trạng thái hiện tại** — Bản Android đã có kho nguyên liệu lưu trên thiết bị, hỗ trợ quản lý nhiều lô và lọc theo hạn sử dụng. Sổ tay cho phép tự thêm, sửa, xóa, tìm món theo tên hoặc nguyên liệu và lọc món yêu thích. Dữ liệu được lưu bằng Drift/SQLite. Thực đơn tuần, đăng nhập, đồng bộ cloud, gợi ý AI và thông báo nhắc hạn đang trong kế hoạch.
+**Trạng thái hiện tại** — Bản Android đã có kho nguyên liệu, sổ tay món ăn và thực đơn tuần lưu trên thiết bị bằng Drift/SQLite. Người dùng có thể xếp món vào bữa, kiểm tra đủ hoặc thiếu nguyên liệu, xác nhận đã nấu để trừ kho và hoàn tác. Đăng nhập, đồng bộ cloud, gợi ý AI và thông báo nhắc hạn đang trong kế hoạch.
 
 ## Chức năng chính
 

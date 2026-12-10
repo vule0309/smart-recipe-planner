@@ -52,6 +52,15 @@ class ExactQuantity implements Comparable<ExactQuantity> {
     return ExactQuantity._(targetMillis, targetUnit);
   }
 
+  /// Uses [preferredUnit] if it represents this quantity exactly, or the base unit otherwise.
+  ExactQuantity inPreferredUnit(MeasurementUnit preferredUnit) {
+    final canonical = convertTo(unit.canonicalUnit);
+    final preferred = canonical.convertTo(preferredUnit);
+    return canonical.millis % preferredUnit.factorToCanonical == 0
+        ? preferred
+        : canonical;
+  }
+
   /// Adds [other] after converting to this quantity's unit (or canonical unit if needed).
   ExactQuantity operator +(ExactQuantity other) {
     final converted = other.convertTo(unit);

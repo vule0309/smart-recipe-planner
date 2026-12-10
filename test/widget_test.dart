@@ -33,7 +33,7 @@ void main() {
 
     await tester.tap(find.text('Thực đơn'));
     await tester.pumpAndSettle();
-    expect(find.text('Thực đơn tuần'), findsNWidgets(2));
+    expect(find.text('Thực đơn tuần'), findsOneWidget);
 
     await tester.tap(find.text('Thiết lập'));
     await tester.pumpAndSettle();

@@ -3,6 +3,8 @@ import 'package:drift/drift.dart';
 import '../../features/sync/domain/outbox_entry.dart';
 import '../ownership/owner_context.dart';
 import '../utils/id_generator.dart';
+import 'tables/cooking_tables.dart';
+import 'tables/meal_plan_tables.dart';
 import 'tables/pantry_tables.dart';
 import 'tables/recipe_tables.dart';
 import 'tables/sync_tables.dart';
@@ -19,13 +21,16 @@ part 'app_database.g.dart';
     Recipes,
     RecipeIngredients,
     RecipeSteps,
+    MealEntries,
+    CookingEvents,
+    StockMovements,
   ],
 )
 class AppDatabase extends _$AppDatabase {
   AppDatabase(super.executor);
 
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 5;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -41,6 +46,13 @@ class AppDatabase extends _$AppDatabase {
         await m.createTable(recipes);
         await m.createTable(recipeIngredients);
         await m.createTable(recipeSteps);
+      }
+      if (from < 4) {
+        await m.createTable(mealEntries);
+      }
+      if (from < 5) {
+        await m.createTable(cookingEvents);
+        await m.createTable(stockMovements);
       }
     },
     beforeOpen: (OpeningDetails details) async {

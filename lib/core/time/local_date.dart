@@ -52,6 +52,17 @@ class LocalDate implements Comparable<LocalDate> {
     return b.difference(a).inDays;
   }
 
+  LocalDate addDays(int days) {
+    final dt = DateTime.utc(year, month, day).add(Duration(days: days));
+    return LocalDate(dt.year, dt.month, dt.day);
+  }
+
+  /// ISO weekday: 1 = Monday .. 7 = Sunday.
+  int get weekday => DateTime.utc(year, month, day).weekday;
+
+  /// Returns the Monday of the week containing this date.
+  LocalDate startOfWeekMonday() => addDays(-(weekday - DateTime.monday));
+
   bool isBefore(LocalDate other) => compareTo(other) < 0;
   bool isAfter(LocalDate other) => compareTo(other) > 0;
 
