@@ -2,7 +2,7 @@
 
 Ứng dụng di động giúp người dùng quản lý nguyên liệu đang có, nhận gợi ý món ăn từ AI, lưu món kèm cách nấu và sắp xếp thực đơn tuần.
 
-**Trạng thái hiện tại** — Bản Flutter chạy thử trên Android có năm mục điều hướng và hỗ trợ giao diện sáng/tối. Bản debug đã chạy trên máy ảo Pixel 7. Bảng dưới đây mô tả các chức năng dự kiến triển khai.
+**Trạng thái hiện tại** — Bản Android đã có kho nguyên liệu lưu trên thiết bị, hỗ trợ quản lý nhiều lô và lọc theo hạn sử dụng. Sổ tay cho phép tự thêm, sửa, xóa, tìm món theo tên hoặc nguyên liệu và lọc món yêu thích. Dữ liệu được lưu bằng Drift/SQLite. Thực đơn tuần, đăng nhập, đồng bộ cloud, gợi ý AI và thông báo nhắc hạn đang trong kế hoạch.
 
 ## Chức năng chính
 
@@ -44,6 +44,10 @@ Môi trường đã dùng để kiểm tra gồm Flutter 3.47.7 (Dart 3.13.5), J
 
 ```powershell
 flutter pub get
+dart run build_runner build
+dart format --output=none --set-exit-if-changed lib test
+flutter analyze
+flutter test
 flutter devices
 flutter run -d emulator-5554
 ```

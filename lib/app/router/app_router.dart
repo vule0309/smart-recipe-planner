@@ -4,8 +4,8 @@ import 'package:go_router/go_router.dart';
 
 import '../../features/ai_suggestions/presentation/ai_placeholder_page.dart';
 import '../../features/meal_plans/presentation/meal_plan_placeholder_page.dart';
-import '../../features/pantry/presentation/pantry_placeholder_page.dart';
-import '../../features/recipes/presentation/recipes_placeholder_page.dart';
+import '../../features/pantry/presentation/pantry_page.dart';
+import '../../features/recipes/presentation/recipes_page.dart';
 import '../../features/settings/presentation/settings_page.dart';
 import '../navigation/app_shell_scaffold.dart';
 
@@ -34,7 +34,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             routes: [
               GoRoute(
                 path: AppRoutes.pantry,
-                builder: (context, state) => const PantryPlaceholderPage(),
+                builder: (context, state) => const PantryPage(),
               ),
             ],
           ),
@@ -50,7 +50,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             routes: [
               GoRoute(
                 path: AppRoutes.recipes,
-                builder: (context, state) => const RecipesPlaceholderPage(),
+                builder: (context, state) => const RecipesPage(),
               ),
             ],
           ),

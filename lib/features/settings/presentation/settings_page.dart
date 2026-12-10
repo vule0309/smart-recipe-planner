@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/theme/theme_mode_provider.dart';
 import '../../../core/config/app_info.dart';
+import '../../pantry/presentation/pantry_controller.dart';
 
 /// Settings screen providing Light/Dark theme switching and upcoming module status.
 class SettingsPage extends ConsumerWidget {
@@ -11,6 +12,7 @@ class SettingsPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final themeMode = ref.watch(themeModeProvider);
+    final warningDays = ref.watch(expiryWarningDaysProvider);
     final theme = Theme.of(context);
 
     return Scaffold(
@@ -52,10 +54,28 @@ class SettingsPage extends ConsumerWidget {
             title: Text('Tài khoản & đồng bộ'),
             subtitle: Text('Chưa tích hợp — triển khai ở F04'),
           ),
-          const ListTile(
-            leading: Icon(Icons.notifications_outlined),
-            title: Text('Nhắc hạn nguyên liệu'),
-            subtitle: Text('Chưa tích hợp — triển khai ở F06'),
+          ListTile(
+            leading: const Icon(Icons.notifications_outlined),
+            title: const Text('Nhắc hạn nguyên liệu'),
+            subtitle: Text(
+              'Cảnh báo trước $warningDays ngày (thông báo OS ở F06)',
+            ),
+            trailing: DropdownButton<int>(
+              value: warningDays,
+              items: const [1, 2, 3, 5, 7]
+                  .map(
+                    (days) => DropdownMenuItem<int>(
+                      value: days,
+                      child: Text('$days ngày'),
+                    ),
+                  )
+                  .toList(growable: false),
+              onChanged: (days) {
+                if (days != null) {
+                  ref.read(expiryWarningDaysProvider.notifier).setDays(days);
+                }
+              },
+            ),
           ),
           const ListTile(
             leading: Icon(Icons.info_outline),

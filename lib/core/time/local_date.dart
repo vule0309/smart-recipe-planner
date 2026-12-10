@@ -1,0 +1,79 @@
+import '../errors/app_failure.dart';
+
+/// Pure-Dart calendar date (`YYYY-MM-DD`) in the device's local timezone.
+class LocalDate implements Comparable<LocalDate> {
+  LocalDate(this.year, this.month, this.day) {
+    if (month < 1 || month > 12 || day < 1 || day > 31) {
+      throw ValidationFailure('Ngày không hợp lệ: $year-$month-$day');
+    }
+    final normalized = DateTime(year, month, day);
+    if (normalized.year != year ||
+        normalized.month != month ||
+        normalized.day != day) {
+      throw ValidationFailure('Ngày lịch không tồn tại: $year-$month-$day');
+    }
+  }
+
+  factory LocalDate.fromDateTime(DateTime dt) {
+    final local = dt.isUtc ? dt.toLocal() : dt;
+    return LocalDate(local.year, local.month, local.day);
+  }
+
+  factory LocalDate.today() => LocalDate.fromDateTime(DateTime.now());
+
+  factory LocalDate.parse(String isoDate) {
+    final parts = isoDate.trim().split('-');
+    if (parts.length != 3) {
+      throw ValidationFailure('Định dạng ngày không hợp lệ: $isoDate');
+    }
+    final y = int.tryParse(parts[0]);
+    final m = int.tryParse(parts[1]);
+    final d = int.tryParse(parts[2]);
+    if (y == null || m == null || d == null) {
+      throw ValidationFailure('Định dạng ngày không hợp lệ: $isoDate');
+    }
+    return LocalDate(y, m, d);
+  }
+
+  final int year;
+  final int month;
+  final int day;
+
+  String toIsoString() {
+    final y = year.toString().padLeft(4, '0');
+    final m = month.toString().padLeft(2, '0');
+    final d = day.toString().padLeft(2, '0');
+    return '$y-$m-$d';
+  }
+
+  int daysUntil(LocalDate other) {
+    final a = DateTime.utc(year, month, day);
+    final b = DateTime.utc(other.year, other.month, other.day);
+    return b.difference(a).inDays;
+  }
+
+  bool isBefore(LocalDate other) => compareTo(other) < 0;
+  bool isAfter(LocalDate other) => compareTo(other) > 0;
+
+  @override
+  int compareTo(LocalDate other) {
+    if (year != other.year) return year.compareTo(other.year);
+    if (month != other.month) return month.compareTo(other.month);
+    return day.compareTo(other.day);
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is LocalDate &&
+          runtimeType == other.runtimeType &&
+          year == other.year &&
+          month == other.month &&
+          day == other.day;
+
+  @override
+  int get hashCode => Object.hash(year, month, day);
+
+  @override
+  String toString() => toIsoString();
+}

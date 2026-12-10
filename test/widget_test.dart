@@ -1,16 +1,26 @@
+import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:smart_recipe_planner/app/app.dart';
+import 'package:smart_recipe_planner/core/database/app_database.dart';
+import 'package:smart_recipe_planner/core/database/database_provider.dart';
 
 void main() {
   testWidgets('navigates across 5 shells and switches Light/Dark theme', (
     WidgetTester tester,
   ) async {
-    await tester.pumpWidget(const ProviderScope(child: SmartRecipeApp()));
+    final db = AppDatabase(NativeDatabase.memory());
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [appDatabaseProvider.overrideWithValue(db)],
+        child: const SmartRecipeApp(),
+      ),
+    );
     await tester.pumpAndSettle();
 
-    expect(find.text('Kho nguyên liệu'), findsNWidgets(2));
+    expect(find.text('Kho nguyên liệu'), findsOneWidget);
     expect(find.byType(NavigationBar), findsOneWidget);
 
     await tester.tap(find.text('AI'));
@@ -19,7 +29,7 @@ void main() {
 
     await tester.tap(find.text('Sổ tay'));
     await tester.pumpAndSettle();
-    expect(find.text('Sổ tay món ăn'), findsNWidgets(2));
+    expect(find.text('Sổ tay món ăn'), findsOneWidget);
 
     await tester.tap(find.text('Thực đơn'));
     await tester.pumpAndSettle();
@@ -50,5 +60,9 @@ void main() {
       Theme.of(tester.element(find.text('Giao diện'))).brightness,
       Brightness.light,
     );
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(Duration.zero);
+    await tester.runAsync(db.close);
   });
 }
