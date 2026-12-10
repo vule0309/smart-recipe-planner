@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/time/local_date.dart';
 import '../../recipes/data/drift_recipe_repository.dart';
 import '../../recipes/domain/recipe.dart';
+import '../../sync/presentation/sync_resolution_sheet.dart';
 import '../domain/meal_entry.dart';
 import 'meal_check_page.dart';
 import 'meal_entry_detail_page.dart';
@@ -302,6 +303,20 @@ class _MealSlotSection extends ConsumerWidget {
                               ],
                             ),
                           ],
+                        )
+                      : entry.cookingStatus ==
+                            MealCookingStatus.needsSyncResolution
+                      ? FilledButton.tonalIcon(
+                          onPressed: () => SyncResolutionSheet.showForMealEntry(
+                            context,
+                            ref,
+                            entry.id,
+                          ),
+                          icon: const Icon(
+                            Icons.sync_problem_outlined,
+                            size: 16,
+                          ),
+                          label: const Text('Cần xử lý đồng bộ'),
                         )
                       : Row(
                           mainAxisSize: MainAxisSize.min,

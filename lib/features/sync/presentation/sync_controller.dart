@@ -1,0 +1,145 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' as sb;
+
+import '../../../core/config/supabase_config.dart';
+import '../../../core/database/database_provider.dart';
+import '../../../core/ownership/owner_context_notifier.dart';
+import '../data/drift_outbox_repository.dart';
+import '../data/drift_sync_store.dart';
+import '../data/supabase_sync_gateway.dart';
+import '../domain/outbox_entry.dart';
+import '../domain/sync_engine.dart';
+import '../domain/sync_remote_gateway.dart';
+
+class _NoopSyncRemoteGateway implements SyncRemoteGateway {
+  @override
+  Future<SyncPullBundle> pullChanges({
+    required String ownerId,
+    String? cursorIso,
+  }) async {
+    return const SyncPullBundle(
+      ingredients: [],
+      pantryLots: [],
+      recipes: [],
+      recipeIngredients: [],
+      recipeSteps: [],
+      mealEntries: [],
+    );
+  }
+
+  @override
+  Future<SyncPushResult> pushOperation({
+    required String ownerId,
+    required OutboxEntry entry,
+  }) async {
+    return const SyncPushResult(
+      outcome: SyncPushOutcome.unknownNetworkError,
+      errorCode: 'supabase_not_configured',
+      errorMessage: 'Chưa cấu hình Supabase để đồng bộ.',
+    );
+  }
+}
+
+final syncRemoteGatewayProvider = Provider<SyncRemoteGateway>((ref) {
+  if (SupabaseConfig.isConfigured) {
+    return SupabaseSyncGateway(sb.Supabase.instance.client);
+  }
+  return _NoopSyncRemoteGateway();
+});
+
+final syncEngineProvider = Provider<SyncEngine>((ref) {
+  final db = ref.watch(appDatabaseProvider);
+  final store = DriftSyncStore(db);
+  return SyncEngine(
+    outboxRepository: ref.watch(outboxRepositoryProvider),
+    remoteGateway: ref.watch(syncRemoteGatewayProvider),
+    readCursor: store.readCursor,
+    applyPull: store.applyPull,
+    onOperationRejected: store.reconcileRejectedOperation,
+  );
+});
+
+/// Streams the active owner's outbox records for live sync status indicators.
+final outboxEntriesStreamProvider = StreamProvider<List<OutboxEntry>>((ref) {
+  final owner = ref.watch(ownerContextProvider);
+  if (owner == null) {
+    return Stream.value(const []);
+  }
+  return ref.watch(outboxRepositoryProvider).watchAll();
+});
+
+/// Coordinates manual and lifecycle-triggered synchronization runs.
+class SyncController extends Notifier<SyncStatusSnapshot> {
+  bool _isSyncing = false;
+
+  @override
+  SyncStatusSnapshot build() {
+    final owner = ref.watch(ownerContextProvider);
+    final entries = ref.watch(outboxEntriesStreamProvider).value ?? const [];
+
+    final pendingCount = entries
+        .where(
+          (e) =>
+              e.status == OutboxStatus.pending ||
+              e.status == OutboxStatus.sending,
+        )
+        .length;
+    final unknownCount = entries
+        .where((e) => e.status == OutboxStatus.unknownResult)
+        .length;
+    final rejectedCount = entries
+        .where((e) => e.status == OutboxStatus.rejected)
+        .length;
+
+    final runState = _isSyncing
+        ? SyncRunState.syncing
+        : (rejectedCount > 0
+              ? SyncRunState.needsAttention
+              : (unknownCount > 0 ? SyncRunState.error : SyncRunState.idle));
+
+    if (owner == null || !owner.isSyncEligible) {
+      return const SyncStatusSnapshot(
+        runState: SyncRunState.idle,
+        pendingCount: 0,
+        unknownResultCount: 0,
+        rejectedCount: 0,
+      );
+    }
+
+    return SyncStatusSnapshot(
+      runState: runState,
+      pendingCount: pendingCount,
+      unknownResultCount: unknownCount,
+      rejectedCount: rejectedCount,
+      lastSyncedAtUtc: stateOrNull?.lastSyncedAtUtc,
+      lastErrorMessage: stateOrNull?.lastErrorMessage,
+    );
+  }
+
+  Future<SyncStatusSnapshot> syncNow() async {
+    final owner = ref.read(ownerContextProvider);
+    if (owner == null || !owner.isSyncEligible || _isSyncing) {
+      return state;
+    }
+
+    _isSyncing = true;
+    state = SyncStatusSnapshot(
+      runState: SyncRunState.syncing,
+      pendingCount: state.pendingCount,
+      unknownResultCount: state.unknownResultCount,
+      rejectedCount: state.rejectedCount,
+      lastSyncedAtUtc: state.lastSyncedAtUtc,
+    );
+
+    try {
+      final result = await ref.read(syncEngineProvider).synchronize(owner);
+      state = result;
+      return result;
+    } finally {
+      _isSyncing = false;
+    }
+  }
+}
+
+final syncControllerProvider =
+    NotifierProvider<SyncController, SyncStatusSnapshot>(SyncController.new);

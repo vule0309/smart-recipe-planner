@@ -3,14 +3,16 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../features/auth/presentation/auth_controller.dart';
+import '../config/supabase_config.dart';
 import '../errors/app_failure.dart';
 import 'owner_context.dart';
 
-/// Holds and broadcasts the active [OwnerContext].
+/// Holds and broadcasts the active [OwnerContext] derived from [authSessionProvider].
 ///
-/// In debug mode, defaults to an isolated dev-fixture owner so F01–F03 local
-/// flows can be exercised before Auth (F04.1) is integrated. In release mode,
-/// starts as `null` and blocks personal data writes until authenticated.
+/// When Supabase is not configured in debug mode, falls back to an isolated
+/// [OwnerContext.devFixture] so local flows can be exercised without cloud keys.
+/// In release mode or when Supabase is configured, requires a real session.
 class OwnerContextNotifier extends Notifier<OwnerContext?>
     implements OwnerContextProvider {
   final StreamController<OwnerContext?> _controller =
@@ -19,7 +21,14 @@ class OwnerContextNotifier extends Notifier<OwnerContext?>
   @override
   OwnerContext? build() {
     ref.onDispose(_controller.close);
-    return kDebugMode ? OwnerContext.devFixture() : null;
+    final session = ref.watch(authSessionProvider).value;
+    if (session != null) {
+      return OwnerContext.authenticated(ownerId: session.userId);
+    }
+    if (!SupabaseConfig.isConfigured && kDebugMode) {
+      return OwnerContext.devFixture();
+    }
+    return null;
   }
 
   @override

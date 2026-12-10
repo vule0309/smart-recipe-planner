@@ -25,6 +25,10 @@
 .env.*
 !.env.example
 
+# Supabase CLI local state
+/supabase/.temp/
+/supabase/.branches/
+
 # Android build artifacts
 *.apk
 *.aab
