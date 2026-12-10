@@ -1,0 +1,30 @@
+# Local AI planning and session context
+/AGENTS.md
+/docs/
+
+# Flutter / Dart / IDE
+.DS_Store
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+.pub-cache/
+.pub/
+/build/
+/coverage/
+.idea/
+*.iml
+*.ipr
+*.iws
+/android/app/debug
+/android/app/profile
+/android/app/release
+
+# Local environment files
+.env
+.env.*
+!.env.example
+
+# Android build artifacts
+*.apk
+*.aab
