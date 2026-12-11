@@ -36,6 +36,100 @@ class _StaticOwnerProvider implements OwnerContextProvider {
 }
 
 void main() {
+  testWidgets('cancels new ingredient and lot without saving or widget errors', (
+    tester,
+  ) async {
+    final db = AppDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+    final owner = OwnerContext.authenticated(ownerId: 'test-cancel');
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          appDatabaseProvider.overrideWithValue(db),
+          ownerContextProvider.overrideWith(() => _TestOwnerNotifier(owner)),
+        ],
+        child: const MaterialApp(home: PantryPage()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(PantryPage)),
+    );
+    final initialIngredients = await container
+        .read(pantryRepositoryProvider)
+        .listIngredients();
+
+    await tester.tap(find.text('Thêm lô'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField).first, '5');
+    for (final dismissal in ['cancel', 'back', 'barrier']) {
+      await tester.tap(find.byTooltip('Tạo nguyên liệu mới'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.byType(TextField),
+        ),
+        'Nguyên liệu chưa lưu',
+      );
+      if (dismissal == 'cancel') {
+        await tester.tap(find.text('Hủy'));
+      } else if (dismissal == 'back') {
+        Navigator.of(tester.element(find.byType(AlertDialog))).pop();
+      } else {
+        await tester.tapAt(const Offset(5, 5));
+      }
+      // Rebuild during the closing animation while the text field still exists.
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.text('Thêm lô nguyên liệu'), findsOneWidget);
+    }
+    Navigator.of(tester.element(find.text('Thêm lô nguyên liệu'))).pop();
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.text('Kho nguyên liệu đang trống'), findsOneWidget);
+    expect(await container.read(pantryRepositoryProvider).listLots(), isEmpty);
+    expect(
+      (await container.read(pantryRepositoryProvider).listIngredients()).length,
+      initialIngredients.length,
+    );
+    expect(await container.read(outboxRepositoryProvider).listAll(), isEmpty);
+
+    // Reopen after cancellation and verify that entered names still save.
+    await tester.tap(find.text('Thêm lô'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Tạo nguyên liệu mới'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.byType(TextField),
+      ),
+      'Nấm hương',
+    );
+    await tester.tap(find.text('Tạo'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.text('Nấm hương'), findsOneWidget);
+    await tester.enterText(find.byType(TextFormField).first, '100');
+    await tester.tap(find.text('Thêm vào kho'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.text('Nấm hương'), findsOneWidget);
+    expect(find.text('100 g'), findsOneWidget);
+    expect(
+      await container.read(outboxRepositoryProvider).listAll(),
+      hasLength(2),
+    );
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(Duration.zero);
+    await tester.runAsync(db.close);
+  });
+
   testWidgets(
     'shows empty state, validates negative input, adds, edits, and deletes lot with outbox',
     (WidgetTester tester) async {

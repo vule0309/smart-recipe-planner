@@ -108,7 +108,7 @@ class _ConfirmCookedSheetState extends ConsumerState<ConfirmCookedSheet> {
                     child: Row(
                       children: [
                         Expanded(
-                          flex: 2,
+                          flex: 3,
                           child: TextFormField(
                             controller: field.controller,
                             keyboardType: const TextInputType.numberWithOptions(
@@ -135,8 +135,10 @@ class _ConfirmCookedSheetState extends ConsumerState<ConfirmCookedSheet> {
                         ),
                         const SizedBox(width: 10),
                         Expanded(
+                          flex: 2,
                           child: DropdownButtonFormField<MeasurementUnit>(
                             initialValue: field.unit,
+                            isExpanded: true,
                             decoration: const InputDecoration(
                               labelText: 'Đơn vị',
                               border: OutlineInputBorder(),
@@ -146,7 +148,10 @@ class _ConfirmCookedSheetState extends ConsumerState<ConfirmCookedSheet> {
                                 .map(
                                   (u) => DropdownMenuItem(
                                     value: u,
-                                    child: Text(u.labelVi),
+                                    child: Text(
+                                      u.labelVi,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
                                   ),
                                 )
                                 .toList(growable: false),

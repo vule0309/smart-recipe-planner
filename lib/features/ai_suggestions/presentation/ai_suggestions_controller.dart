@@ -6,7 +6,7 @@ import 'package:supabase_flutter/supabase_flutter.dart' as sb;
 import '../../../core/config/supabase_config.dart';
 import '../../../core/errors/app_failure.dart';
 import '../../../core/errors/result.dart';
-import '../../../core/network/network_checker.dart';
+import '../../../core/network/network_status_provider.dart';
 import '../../../core/ownership/owner_context.dart';
 import '../../../core/ownership/owner_context_notifier.dart';
 import '../../../core/time/local_date.dart';
@@ -19,6 +19,9 @@ import '../data/supabase_ai_gateway.dart';
 import '../domain/ai_dish_pantry_reconciler.dart';
 import '../domain/ai_gateway.dart';
 import '../domain/ai_suggestion_contract.dart';
+
+export '../../../core/network/network_status_provider.dart'
+    show networkCheckerProvider;
 
 class _UnconfiguredAiGateway implements AiSuggestionGateway {
   @override
@@ -37,11 +40,6 @@ final aiSuggestionGatewayProvider = Provider<AiSuggestionGateway>((ref) {
     return SupabaseAiGateway(client: sb.Supabase.instance.client);
   }
   return _UnconfiguredAiGateway();
-});
-
-/// Provides connectivity checks before starting online-only AI requests.
-final networkCheckerProvider = Provider<NetworkChecker>((ref) {
-  return const IoNetworkChecker();
 });
 
 /// Lifecycle states of an AI suggestion request.

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/quantity/exact_quantity.dart';
 import '../../../../core/quantity/measurement_unit.dart';
 import '../../../../core/time/local_date.dart';
+import '../../../../core/widgets/searchable_picker_field.dart';
 import '../../domain/ingredient.dart';
 import '../../domain/pantry_lot.dart';
 import '../pantry_controller.dart';
@@ -125,32 +126,30 @@ class _PantryLotFormSheetState extends ConsumerState<PantryLotFormSheet> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Expanded(
-                        child: DropdownButtonFormField<String>(
-                          initialValue: selectedIngredient.id,
-                          decoration: const InputDecoration(
-                            labelText: 'Nguyên liệu',
-                            border: OutlineInputBorder(),
-                          ),
-                          items: ingredients
+                        child: SearchablePickerField<String>(
+                          labelText: 'Nguyên liệu',
+                          sheetTitle: 'Chọn nguyên liệu',
+                          selectedValue: selectedIngredient.id,
+                          enabled: !_isEditing,
+                          options: ingredients
                               .map(
-                                (item) => DropdownMenuItem<String>(
+                                (item) => PickerOption<String>(
                                   value: item.id,
-                                  child: Text(item.name),
+                                  label: item.name,
+                                  subtitle:
+                                      'Đơn vị mặc định: ${item.defaultUnit.labelVi}',
                                 ),
                               )
                               .toList(growable: false),
-                          onChanged: _isEditing
-                              ? null
-                              : (value) {
-                                  if (value == null) return;
-                                  final next = ingredients.firstWhere(
-                                    (e) => e.id == value,
-                                  );
-                                  setState(() {
-                                    _selectedIngredientId = next.id;
-                                    _selectedUnit = next.defaultUnit;
-                                  });
-                                },
+                          onChanged: (value) {
+                            final next = ingredients.firstWhere(
+                              (e) => e.id == value,
+                            );
+                            setState(() {
+                              _selectedIngredientId = next.id;
+                              _selectedUnit = next.defaultUnit;
+                            });
+                          },
                         ),
                       ),
                       if (!_isEditing) ...[
@@ -168,7 +167,7 @@ class _PantryLotFormSheetState extends ConsumerState<PantryLotFormSheet> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Expanded(
-                        flex: 2,
+                        flex: 3,
                         child: TextFormField(
                           controller: _qtyController,
                           keyboardType: const TextInputType.numberWithOptions(
@@ -204,8 +203,10 @@ class _PantryLotFormSheetState extends ConsumerState<PantryLotFormSheet> {
                       ),
                       const SizedBox(width: 12),
                       Expanded(
+                        flex: 2,
                         child: DropdownButtonFormField<MeasurementUnit>(
                           initialValue: activeUnit,
+                          isExpanded: true,
                           decoration: const InputDecoration(
                             labelText: 'Đơn vị',
                             border: OutlineInputBorder(),
@@ -214,7 +215,10 @@ class _PantryLotFormSheetState extends ConsumerState<PantryLotFormSheet> {
                               .map(
                                 (u) => DropdownMenuItem<MeasurementUnit>(
                                   value: u,
-                                  child: Text(u.labelVi),
+                                  child: Text(
+                                    u.labelVi,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
                                 ),
                               )
                               .toList(growable: false),
@@ -310,7 +314,7 @@ class _PantryLotFormSheetState extends ConsumerState<PantryLotFormSheet> {
   }
 
   Future<void> _createCustomIngredient() async {
-    final nameController = TextEditingController();
+    var name = '';
     var unit = MeasurementUnit.gram;
 
     final created = await showDialog<Ingredient>(
@@ -324,7 +328,7 @@ class _PantryLotFormSheetState extends ConsumerState<PantryLotFormSheet> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   TextField(
-                    controller: nameController,
+                    onChanged: (value) => name = value,
                     autofocus: true,
                     decoration: const InputDecoration(
                       labelText: 'Tên nguyên liệu',
@@ -334,6 +338,7 @@ class _PantryLotFormSheetState extends ConsumerState<PantryLotFormSheet> {
                   const SizedBox(height: 12),
                   DropdownButtonFormField<MeasurementUnit>(
                     initialValue: unit,
+                    isExpanded: true,
                     decoration: const InputDecoration(
                       labelText: 'Đơn vị chuẩn',
                     ),
@@ -341,7 +346,10 @@ class _PantryLotFormSheetState extends ConsumerState<PantryLotFormSheet> {
                         .map(
                           (u) => DropdownMenuItem(
                             value: u,
-                            child: Text('${u.labelVi} (${u.group.labelVi})'),
+                            child: Text(
+                              '${u.labelVi} (${u.group.labelVi})',
+                              overflow: TextOverflow.ellipsis,
+                            ),
                           ),
                         )
                         .toList(growable: false),
@@ -360,10 +368,7 @@ class _PantryLotFormSheetState extends ConsumerState<PantryLotFormSheet> {
                   onPressed: () async {
                     final result = await ref
                         .read(pantryControllerProvider)
-                        .createIngredient(
-                          name: nameController.text,
-                          defaultUnit: unit,
-                        );
+                        .createIngredient(name: name, defaultUnit: unit);
                     if (!dialogContext.mounted) return;
                     result.when(
                       success: (ingredient) =>
@@ -383,7 +388,6 @@ class _PantryLotFormSheetState extends ConsumerState<PantryLotFormSheet> {
       },
     );
 
-    nameController.dispose();
     if (created != null && mounted) {
       setState(() {
         _selectedIngredientId = created.id;

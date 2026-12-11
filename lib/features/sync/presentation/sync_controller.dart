@@ -132,7 +132,14 @@ class SyncController extends Notifier<SyncStatusSnapshot> {
     );
 
     try {
-      final result = await ref.read(syncEngineProvider).synchronize(owner);
+      final store = DriftSyncStore(ref.read(appDatabaseProvider));
+      await store.recoverRejectedRecipes(owner.ownerId);
+      await store.prepareReferenceRepairs(owner);
+      final engine = ref.read(syncEngineProvider);
+      var result = await engine.synchronize(owner);
+      if (await store.completeReferenceRepairs(owner.ownerId) > 0) {
+        result = await engine.synchronize(owner);
+      }
       state = result;
       return result;
     } finally {

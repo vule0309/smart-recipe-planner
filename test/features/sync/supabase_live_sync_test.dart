@@ -18,6 +18,7 @@ import 'package:smart_recipe_planner/features/sync/data/drift_sync_reconciliatio
 import 'package:smart_recipe_planner/features/sync/data/drift_sync_store.dart';
 import 'package:smart_recipe_planner/features/sync/data/supabase_sync_gateway.dart';
 import 'package:smart_recipe_planner/features/sync/domain/sync_engine.dart';
+import 'package:smart_recipe_planner/features/sync/domain/outbox_entry.dart';
 import 'package:smart_recipe_planner/features/sync/domain/sync_remote_gateway.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' as sb;
 
@@ -197,6 +198,153 @@ void main() {
       await engine2.synchronize(owner);
       expect(await pantry2.listLots(ingredientId: mushroom.id), isEmpty);
       expect(await recipe2.findById(soup.id), isNull);
+
+      // Reproduce legacy starter-reference failures using this test account.
+      await pantry1.ensureStarterCatalog();
+      final pork = (await pantry1.listIngredients()).firstWhere(
+        (i) => i.id.endsWith('_pork'),
+      );
+      final starterLot = await pantry1.addLot(
+        ingredientId: pork.id,
+        quantity: ExactQuantity.fromDecimal(1000, MeasurementUnit.gram),
+      );
+      final starterDish = await recipe1.createRecipe(
+        RecipeDraft(
+          name: 'Starter repair $ts',
+          baseServings: 2,
+          ingredients: [
+            RecipeIngredientDraft(
+              ingredientId: pork.id,
+              displayName: pork.name,
+              quantity: ExactQuantity.fromDecimal(200, MeasurementUnit.gram),
+            ),
+            RecipeIngredientDraft(
+              ingredientId: mushroom.id,
+              displayName: mushroom.name,
+              quantity: ExactQuantity.fromDecimal(50, MeasurementUnit.gram),
+            ),
+          ],
+          steps: ['Prepare', 'Cook'],
+        ),
+      );
+      await expectLater(
+        client.from('pantry_lots').insert({
+          'id': starterLot.id,
+          'owner_id': userId,
+          'ingredient_id': pork.id,
+          'quantity_millis': 1000000,
+          'unit': 'g',
+        }),
+        throwsA(
+          isA<sb.PostgrestException>().having(
+            (e) => e.code,
+            'RLS code',
+            '42501',
+          ),
+        ),
+      );
+      await client.from('recipes').insert({
+        'id': starterDish.id,
+        'owner_id': userId,
+        'name': starterDish.name,
+        'base_servings': 2,
+        'source': 'manual',
+      });
+      await expectLater(
+        client.from('recipe_ingredients').insert({
+          'id': starterDish.ingredients.first.id,
+          'owner_id': userId,
+          'recipe_id': starterDish.id,
+          'ingredient_id': pork.id,
+          'display_name': pork.name,
+          'sort_order': 0,
+        }),
+        throwsA(isA<sb.PostgrestException>()),
+      );
+      final legacy = (await outbox1.listAll())
+          .where(
+            (op) =>
+                op.aggregateId == starterLot.id ||
+                op.aggregateId == starterDish.id,
+          )
+          .toList();
+      for (final op in legacy) {
+        await outbox1.markStatus(
+          operationId: op.operationId,
+          status: OutboxStatus.rejected,
+          errorCode: op.aggregateType == 'recipe' ? '23503' : '42501',
+        );
+      }
+      await recipe1.updateRecipe(
+        starterDish.id,
+        RecipeDraft(
+          name: 'Latest starter repair $ts',
+          baseServings: 2,
+          ingredients: starterDish.ingredients
+              .map(
+                (item) => RecipeIngredientDraft(
+                  ingredientId: item.ingredientId,
+                  displayName: item.displayName,
+                  quantity: item.quantity,
+                ),
+              )
+              .toList(),
+          steps: ['Updated prepare', 'Updated cook'],
+        ),
+      );
+      await store1.prepareReferenceRepairs(owner);
+      await engine1.synchronize(owner);
+      expect(await store1.completeReferenceRepairs(userId), 2);
+      final healed = await engine1.synchronize(owner);
+      expect(healed.rejectedCount, 0);
+      expect(healed.totalUnsynced, 0);
+      await engine2.synchronize(owner);
+      final secondDeviceDish = (await recipe2.findById(starterDish.id))!;
+      expect(secondDeviceDish.ingredients, hasLength(2));
+      expect(secondDeviceDish.steps, hasLength(2));
+      expect(secondDeviceDish.name, 'Latest starter repair $ts');
+      expect(secondDeviceDish.steps.first.instruction, 'Updated prepare');
+      expect(
+        (await pantry2.listLots(ingredientId: pork.id)).single.quantityMillis,
+        1000000,
+      );
+      final repairs = (await outbox1.listAll())
+          .where(
+            (op) =>
+                !legacy.any((old) => old.operationId == op.operationId) &&
+                (op.aggregateId == starterLot.id ||
+                    op.aggregateId == starterDish.id),
+          )
+          .toList();
+      for (final repair in repairs) {
+        expect(
+          (await gateway.pushOperation(ownerId: userId, entry: repair)).outcome,
+          SyncPushOutcome.accepted,
+        );
+      }
+      expect(
+        (await client
+            .from('recipe_ingredients')
+            .select('id')
+            .eq('recipe_id', starterDish.id)),
+        hasLength(2),
+      );
+      expect(
+        (await client
+            .from('recipe_steps')
+            .select('id')
+            .eq('recipe_id', starterDish.id)),
+        hasLength(2),
+      );
+      final replayedLot = await client
+          .from('pantry_lots')
+          .select('quantity_millis')
+          .eq('id', starterLot.id)
+          .single();
+      expect(replayedLot['quantity_millis'], 1000000);
+      await client.from('pantry_lots').delete().eq('id', starterLot.id);
+      await client.from('recipes').delete().eq('id', starterDish.id);
+      await client.from('ingredients').delete().eq('id', pork.id);
 
       // Cleanup remote rows for this test user.
       await client.from('meal_entries').delete().eq('id', meal.id);

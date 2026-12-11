@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../sync/presentation/sync_controller.dart';
 import 'recipe_controller.dart';
 import 'recipe_detail_page.dart';
 import 'recipe_form_page.dart';
@@ -64,34 +65,48 @@ class _RecipesPageState extends ConsumerState<RecipesPage> {
         ),
         data: (allRecipes) {
           if (allRecipes.isEmpty) {
-            return Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Icons.menu_book_outlined,
-                      size: 56,
-                      color: Theme.of(context).colorScheme.primary,
+            return RefreshIndicator(
+              onRefresh: () =>
+                  ref.read(syncControllerProvider.notifier).syncNow(),
+              child: LayoutBuilder(
+                builder: (context, constraints) => SingleChildScrollView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      minHeight: constraints.maxHeight,
                     ),
-                    const SizedBox(height: 12),
-                    Text(
-                      'Sổ tay món ăn đang trống',
-                      style: Theme.of(context).textTheme.titleMedium,
+                    child: Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.menu_book_outlined,
+                              size: 56,
+                              color: Theme.of(context).colorScheme.primary,
+                            ),
+                            const SizedBox(height: 12),
+                            Text(
+                              'Sổ tay món ăn đang trống',
+                              style: Theme.of(context).textTheme.titleMedium,
+                            ),
+                            const SizedBox(height: 8),
+                            const Text(
+                              'Thêm món ăn cá nhân hoặc lưu món từ AI để dùng cho thực đơn tuần.',
+                              textAlign: TextAlign.center,
+                            ),
+                            const SizedBox(height: 16),
+                            FilledButton.icon(
+                              onPressed: () => _openCreate(context),
+                              icon: const Icon(Icons.add),
+                              label: const Text('Thêm món đầu tiên'),
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
-                    const SizedBox(height: 8),
-                    const Text(
-                      'Thêm món ăn cá nhân hoặc lưu món từ AI để dùng cho thực đơn tuần.',
-                      textAlign: TextAlign.center,
-                    ),
-                    const SizedBox(height: 16),
-                    FilledButton.icon(
-                      onPressed: () => _openCreate(context),
-                      icon: const Icon(Icons.add),
-                      label: const Text('Thêm món đầu tiên'),
-                    ),
-                  ],
+                  ),
                 ),
               ),
             );
@@ -154,89 +169,109 @@ class _RecipesPageState extends ConsumerState<RecipesPage> {
                 ),
               ),
               Expanded(
-                child: filtered.isEmpty
-                    ? Center(
-                        child: Padding(
-                          padding: const EdgeInsets.all(24),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              const Text(
-                                'Không tìm thấy món ăn phù hợp.',
-                                textAlign: TextAlign.center,
-                              ),
-                              const SizedBox(height: 12),
-                              TextButton(
-                                onPressed: () {
-                                  _searchController.clear();
-                                  ref
-                                      .read(recipeSearchQueryProvider.notifier)
-                                      .setQuery('');
-                                  ref
-                                      .read(
-                                        recipeFavoritesOnlyProvider.notifier,
-                                      )
-                                      .setFavoritesOnly(false);
-                                },
-                                child: const Text('Xóa bộ lọc'),
-                              ),
-                            ],
-                          ),
-                        ),
-                      )
-                    : ListView.builder(
-                        padding: const EdgeInsets.fromLTRB(16, 4, 16, 88),
-                        itemCount: filtered.length,
-                        itemBuilder: (context, index) {
-                          final recipe = filtered[index];
-                          final metaParts = <String>[
-                            '${recipe.baseServings} khẩu phần',
-                            if (recipe.estimatedMinutes != null)
-                              '${recipe.estimatedMinutes} phút',
-                            '${recipe.ingredients.length} nguyên liệu',
-                          ];
-                          if (!recipe.hasCompleteCalculationData) {
-                            metaParts.add('Chưa đủ định lượng');
-                          }
-
-                          return Card(
-                            margin: const EdgeInsets.only(bottom: 8),
-                            child: ListTile(
-                              title: Text(recipe.name),
-                              subtitle: Text(metaParts.join(' · ')),
-                              trailing: IconButton(
-                                tooltip: recipe.isFavorite
-                                    ? 'Bỏ yêu thích'
-                                    : 'Yêu thích',
-                                onPressed: () {
-                                  ref
-                                      .read(recipeControllerProvider)
-                                      .toggleFavorite(
-                                        recipe.id,
-                                        isFavorite: !recipe.isFavorite,
-                                      );
-                                },
-                                icon: Icon(
-                                  recipe.isFavorite
-                                      ? Icons.favorite
-                                      : Icons.favorite_border,
-                                  color: recipe.isFavorite
-                                      ? Theme.of(context).colorScheme.error
-                                      : null,
+                child: RefreshIndicator(
+                  onRefresh: () =>
+                      ref.read(syncControllerProvider.notifier).syncNow(),
+                  child: filtered.isEmpty
+                      ? LayoutBuilder(
+                          builder: (context, constraints) =>
+                              SingleChildScrollView(
+                                physics: const AlwaysScrollableScrollPhysics(),
+                                child: ConstrainedBox(
+                                  constraints: BoxConstraints(
+                                    minHeight: constraints.maxHeight,
+                                  ),
+                                  child: Center(
+                                    child: Padding(
+                                      padding: const EdgeInsets.all(24),
+                                      child: Column(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          const Text(
+                                            'Không tìm thấy món ăn phù hợp.',
+                                            textAlign: TextAlign.center,
+                                          ),
+                                          const SizedBox(height: 12),
+                                          TextButton(
+                                            onPressed: () {
+                                              _searchController.clear();
+                                              ref
+                                                  .read(
+                                                    recipeSearchQueryProvider
+                                                        .notifier,
+                                                  )
+                                                  .setQuery('');
+                                              ref
+                                                  .read(
+                                                    recipeFavoritesOnlyProvider
+                                                        .notifier,
+                                                  )
+                                                  .setFavoritesOnly(false);
+                                            },
+                                            child: const Text('Xóa bộ lọc'),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
                                 ),
                               ),
-                              onTap: () {
-                                Navigator.of(context).push(
-                                  MaterialPageRoute<void>(
-                                    builder: (_) =>
-                                        RecipeDetailPage(recipeId: recipe.id),
+                        )
+                      : ListView.builder(
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          padding: const EdgeInsets.fromLTRB(16, 4, 16, 88),
+                          itemCount: filtered.length,
+                          itemBuilder: (context, index) {
+                            final recipe = filtered[index];
+                            final metaParts = <String>[
+                              '${recipe.baseServings} khẩu phần',
+                              if (recipe.estimatedMinutes != null)
+                                '${recipe.estimatedMinutes} phút',
+                              '${recipe.ingredients.length} nguyên liệu',
+                            ];
+                            if (!recipe.hasCompleteCalculationData) {
+                              metaParts.add('Chưa đủ định lượng');
+                            }
+
+                            return Card(
+                              margin: const EdgeInsets.only(bottom: 8),
+                              child: ListTile(
+                                title: Text(recipe.name),
+                                subtitle: Text(metaParts.join(' · ')),
+                                trailing: IconButton(
+                                  tooltip: recipe.isFavorite
+                                      ? 'Bỏ yêu thích'
+                                      : 'Yêu thích',
+                                  onPressed: () {
+                                    ref
+                                        .read(recipeControllerProvider)
+                                        .toggleFavorite(
+                                          recipe.id,
+                                          isFavorite: !recipe.isFavorite,
+                                        );
+                                  },
+                                  icon: Icon(
+                                    recipe.isFavorite
+                                        ? Icons.favorite
+                                        : Icons.favorite_border,
+                                    color: recipe.isFavorite
+                                        ? Theme.of(context).colorScheme.error
+                                        : null,
                                   ),
-                                );
-                              },
-                            ),
-                          );
-                        },
-                      ),
+                                ),
+                                onTap: () {
+                                  Navigator.of(context).push(
+                                    MaterialPageRoute<void>(
+                                      builder: (_) =>
+                                          RecipeDetailPage(recipeId: recipe.id),
+                                    ),
+                                  );
+                                },
+                              ),
+                            );
+                          },
+                        ),
+                ),
               ),
             ],
           );

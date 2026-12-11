@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/quantity/exact_quantity.dart';
 import '../../../core/quantity/measurement_unit.dart';
+import '../../../core/widgets/searchable_picker_field.dart';
 import '../../pantry/domain/ingredient.dart';
 import '../../pantry/domain/pantry_summary.dart';
 import '../../pantry/presentation/pantry_controller.dart';
@@ -1128,22 +1129,22 @@ class _EditAiIngredientDialogState extends State<_EditAiIngredientDialog> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            DropdownButtonFormField<Ingredient?>(
-              initialValue: _selectedCatalog,
-              isExpanded: true,
-              decoration: const InputDecoration(
-                labelText: 'Ánh xạ danh mục chuẩn',
-                border: OutlineInputBorder(),
-              ),
-              items: [
-                const DropdownMenuItem<Ingredient?>(
+            SearchablePickerField<Ingredient?>(
+              labelText: 'Ánh xạ danh mục chuẩn',
+              sheetTitle: 'Chọn nguyên liệu chuẩn',
+              selectedValue: _selectedCatalog,
+              valueMatcher: (a, b) => a?.id == b?.id,
+              options: [
+                const PickerOption<Ingredient?>(
                   value: null,
-                  child: Text('Tạo nguyên liệu mới khi lưu'),
+                  label: 'Tạo nguyên liệu mới khi lưu',
+                  subtitle: 'Thêm vào danh mục kho nếu là nguyên liệu chính',
                 ),
                 ...widget.catalog.map(
-                  (ing) => DropdownMenuItem<Ingredient?>(
+                  (ing) => PickerOption<Ingredient?>(
                     value: ing,
-                    child: Text('${ing.name} (${ing.defaultUnit.labelVi})'),
+                    label: ing.name,
+                    subtitle: 'Đơn vị mặc định: ${ing.defaultUnit.labelVi}',
                   ),
                 ),
               ],

@@ -36,16 +36,29 @@ class DriftMealPlanRepository implements MealPlanRepository {
   @override
   Future<List<MealEntry>> listWeek(LocalDate weekStartMonday) async {
     final owner = _ownerContextProvider.requireOwner();
-    final rows = await _weekQuery(owner.ownerId, weekStartMonday).get();
+    final rows = await _rangeQuery(
+      owner.ownerId,
+      weekStartMonday,
+      weekStartMonday.addDays(6),
+    ).get();
     return rows.map(_mapRow).toList(growable: false);
   }
 
   @override
   Stream<List<MealEntry>> watchWeek(LocalDate weekStartMonday) {
+    return watchRange(weekStartMonday, weekStartMonday.addDays(6));
+  }
+
+  @override
+  Stream<List<MealEntry>> watchRange(
+    LocalDate startInclusive,
+    LocalDate endInclusive,
+  ) {
     final owner = _ownerContextProvider.requireOwner();
-    return _weekQuery(
+    return _rangeQuery(
       owner.ownerId,
-      weekStartMonday,
+      startInclusive,
+      endInclusive,
     ).watch().map((rows) => rows.map(_mapRow).toList(growable: false));
   }
 
@@ -655,12 +668,13 @@ class DriftMealPlanRepository implements MealPlanRepository {
     });
   }
 
-  SimpleSelectStatement<$MealEntriesTable, MealEntryRow> _weekQuery(
+  SimpleSelectStatement<$MealEntriesTable, MealEntryRow> _rangeQuery(
     String ownerId,
-    LocalDate weekStartMonday,
+    LocalDate startInclusive,
+    LocalDate endInclusive,
   ) {
-    final startIso = weekStartMonday.toIsoString();
-    final endIso = weekStartMonday.addDays(6).toIsoString();
+    final startIso = startInclusive.toIsoString();
+    final endIso = endInclusive.toIsoString();
     return _db.select(_db.mealEntries)
       ..where(
         (tbl) =>

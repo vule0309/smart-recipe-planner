@@ -380,6 +380,276 @@ void main() {
     }
   });
 
+  test('reference repairs are owner scoped, one time, and resolve audit only after acceptance', () async {
+    final db = AppDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+    final owner = OwnerContext.authenticated(ownerId: 'repair-owner');
+    final owners = _StaticOwnerProvider(owner);
+    final ids = UuidV4Generator();
+    final pantry = DriftPantryRepository(
+      database: db,
+      ownerContextProvider: owners,
+      idGenerator: ids,
+    );
+    final recipes = DriftRecipeRepository(
+      database: db,
+      ownerContextProvider: owners,
+      idGenerator: ids,
+    );
+    final outbox = DriftOutboxRepository(
+      database: db,
+      ownerContextProvider: owners,
+      idGenerator: ids,
+    );
+    await pantry.ensureStarterCatalog();
+    final ingredient = (await pantry.listIngredients()).first;
+    await pantry.addLot(
+      ingredientId: ingredient.id,
+      quantity: ExactQuantity.fromDecimal(4, ingredient.defaultUnit),
+    );
+    final recipe = await recipes.createRecipe(
+      RecipeDraft(
+        name: 'Repair dish',
+        baseServings: 2,
+        ingredients: [
+          RecipeIngredientDraft(
+            ingredientId: ingredient.id,
+            displayName: ingredient.name,
+            quantity: ExactQuantity.fromDecimal(2, ingredient.defaultUnit),
+          ),
+        ],
+        steps: ['Cook'],
+      ),
+    );
+    final originals = await outbox.listAll();
+    for (final op in originals) {
+      await outbox.markStatus(
+        operationId: op.operationId,
+        status: OutboxStatus.rejected,
+        errorCode: op.aggregateType == 'recipe' ? '23503' : '42501',
+        errorMessage: 'legacy failure',
+      );
+    }
+    await recipes.toggleFavorite(recipe.id, isFavorite: true);
+    final favorite = (await outbox.listAll()).last;
+    await outbox.markStatus(
+      operationId: favorite.operationId,
+      status: OutboxStatus.accepted,
+    );
+    final cooking = await outbox.enqueue(
+      const NewOutboxOperation(
+        aggregateType: 'cooking_event',
+        aggregateId: 'cook',
+        operationType: 'cook_confirm',
+        payloadJson: '{}',
+      ),
+    );
+    await outbox.markStatus(
+      operationId: cooking.operationId,
+      status: OutboxStatus.rejected,
+      errorCode: 'insufficient_stock',
+    );
+    final store = DriftSyncStore(db);
+    await store.prepareReferenceRepairs(
+      OwnerContext.authenticated(ownerId: 'different-owner'),
+    );
+    expect(await outbox.listAll(), hasLength(4));
+    final laterEdit = await outbox.enqueue(
+      NewOutboxOperation(
+        aggregateType: 'recipe',
+        aggregateId: recipe.id,
+        operationType: 'update',
+        payloadJson: '{"isFavorite":false}',
+      ),
+    );
+    await store.prepareReferenceRepairs(owner);
+    await store.prepareReferenceRepairs(owner);
+    final repairs = (await outbox.listAll())
+        .where(
+          (op) => (jsonDecode(op.payloadJson) as Map).containsKey(
+            '_referenceRepairOf',
+          ),
+        )
+        .toList();
+    expect(repairs, hasLength(2));
+    expect(
+      (await outbox.findByOperationId(laterEdit.operationId))!
+          .dependsOnOperationId,
+      repairs.singleWhere((op) => op.aggregateType == 'recipe').operationId,
+    );
+    expect(await store.completeReferenceRepairs(owner.ownerId), 0);
+    final recipeRepair = repairs.singleWhere(
+      (op) => op.aggregateType == 'recipe',
+    );
+    expect((jsonDecode(recipeRepair.payloadJson) as Map)['isFavorite'], isTrue);
+    for (final op in repairs) {
+      await outbox.markStatus(
+        operationId: op.operationId,
+        status: OutboxStatus.unknownResult,
+      );
+    }
+    await store.prepareReferenceRepairs(owner);
+    expect(await outbox.listAll(), hasLength(7));
+    for (final op in repairs) {
+      await outbox.markStatus(
+        operationId: op.operationId,
+        status: OutboxStatus.accepted,
+      );
+    }
+    expect(await store.completeReferenceRepairs('different-owner'), 0);
+    expect(await store.completeReferenceRepairs(owner.ownerId), 2);
+    expect(await store.completeReferenceRepairs(owner.ownerId), 0);
+    for (final op in originals) {
+      final audit = (await outbox.findByOperationId(op.operationId))!;
+      expect(audit.status, OutboxStatus.resolved);
+      expect(audit.errorMessage, 'legacy failure');
+    }
+    expect(
+      (await outbox.findByOperationId(cooking.operationId))!.status,
+      OutboxStatus.rejected,
+    );
+    final deletedLot = await pantry.addLot(
+      ingredientId: ingredient.id,
+      quantity: ExactQuantity.fromDecimal(1, ingredient.defaultUnit),
+    );
+    final failedCreate = (await outbox.listAll()).singleWhere(
+      (op) => op.aggregateId == deletedLot.id,
+    );
+    await outbox.markStatus(
+      operationId: failedCreate.operationId,
+      status: OutboxStatus.rejected,
+      errorCode: '42501',
+    );
+    await pantry.removeOrZeroLot(deletedLot.id);
+    final deletion = (await outbox.listAll()).singleWhere(
+      (op) =>
+          op.aggregateId == deletedLot.id &&
+          op.operationType == OutboxOperationTypes.softDelete,
+    );
+    await outbox.markStatus(
+      operationId: deletion.operationId,
+      status: OutboxStatus.accepted,
+    );
+    final countBefore = (await outbox.listAll()).length;
+    await store.prepareReferenceRepairs(owner);
+    expect(await outbox.listAll(), hasLength(countBefore));
+  });
+
+  test('recovers rejected recipe children, protects them on pull, and honors a later save', () async {
+    final db = AppDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+    final owner = OwnerContext.authenticated(ownerId: 'recovery-owner');
+    final owners = _StaticOwnerProvider(owner);
+    final ids = UuidV4Generator();
+    final pantry = DriftPantryRepository(
+      database: db,
+      ownerContextProvider: owners,
+      idGenerator: ids,
+    );
+    await pantry.ensureStarterCatalog();
+    final ingredient = (await pantry.listIngredients()).first;
+    final recipes = DriftRecipeRepository(
+      database: db,
+      ownerContextProvider: owners,
+      idGenerator: ids,
+    );
+    final outbox = DriftOutboxRepository(
+      database: db,
+      ownerContextProvider: owners,
+      idGenerator: ids,
+    );
+    final draft = RecipeDraft(
+      name: 'Món cần khôi phục',
+      baseServings: 2,
+      ingredients: [
+        RecipeIngredientDraft(
+          ingredientId: ingredient.id,
+          displayName: ingredient.name,
+          quantity: ExactQuantity.fromDecimal(2, ingredient.defaultUnit),
+        ),
+      ],
+      steps: ['Sơ chế', 'Nấu chín'],
+    );
+    final recipe = await recipes.createRecipe(draft);
+    final operation = (await outbox.listAll()).single;
+    await outbox.markStatus(
+      operationId: operation.operationId,
+      status: OutboxStatus.rejected,
+      errorCode: '23503',
+    );
+    // A later favorite operation must not hide the recoverable content payload.
+    await recipes.toggleFavorite(recipe.id, isFavorite: true);
+    final favorite = (await outbox.listAll()).last;
+    await outbox.markStatus(
+      operationId: favorite.operationId,
+      status: OutboxStatus.accepted,
+    );
+    final cloud = _InMemoryCloudGateway();
+    final row = <String, dynamic>{
+      'id': recipe.id,
+      'owner_id': owner.ownerId,
+      'name': recipe.name,
+      'base_servings': 2,
+      'is_favorite': true,
+      'source': 'manual',
+      'created_at': recipe.createdAtUtc.toIso8601String(),
+      'updated_at': recipe.updatedAtUtc.toIso8601String(),
+    };
+    cloud.recipes.add(row);
+    final bundle = await cloud.pullChanges(ownerId: owner.ownerId);
+    final store = DriftSyncStore(db);
+    await db.customStatement(
+      'DELETE FROM recipe_ingredients WHERE recipe_id = ?',
+      [recipe.id],
+    );
+    await db.customStatement('DELETE FROM recipe_steps WHERE recipe_id = ?', [
+      recipe.id,
+    ]);
+    expect((await recipes.findById(recipe.id))!.ingredients, isEmpty);
+    for (var retry = 0; retry < 2; retry++) {
+      await store.applyPull(
+        ownerId: owner.ownerId,
+        bundle: bundle,
+        activeLocalAggregateIds: {},
+      );
+      final recovered = (await recipes.findById(recipe.id))!;
+      expect(recovered.ingredients, hasLength(1));
+      expect(recovered.steps.map((s) => s.instruction), ['Sơ chế', 'Nấu chín']);
+      expect(recovered.isFavorite, isTrue);
+    }
+    // Recovery is scoped to the active owner.
+    await store.applyPull(
+      ownerId: 'another-owner',
+      bundle: const SyncPullBundle(
+        ingredients: [],
+        pantryLots: [],
+        recipes: [],
+        recipeIngredients: [],
+        recipeSteps: [],
+        mealEntries: [],
+      ),
+      activeLocalAggregateIds: {},
+    );
+    expect((await recipes.findById(recipe.id))!.steps, hasLength(2));
+    await recipes.updateRecipe(recipe.id, draft);
+    final updated = (await outbox.listAll()).last;
+    await outbox.markStatus(
+      operationId: updated.operationId,
+      status: OutboxStatus.accepted,
+    );
+    // A later accepted content version releases the protection from the old rejection.
+    await store.applyPull(
+      ownerId: owner.ownerId,
+      bundle: bundle,
+      activeLocalAggregateIds: {},
+    );
+    expect((await recipes.findById(recipe.id))!.ingredients, isEmpty);
+    expect(
+      (await recipes.findById(recipe.id))!.hasCompleteCalculationData,
+      isFalse,
+    );
+  });
+
   test('pushes offline CRUD, retries network errors without duplicate, and pulls to second client', () async {
     final ownerA = OwnerContext.authenticated(ownerId: 'user-a');
     final ownerProvider = _StaticOwnerProvider(ownerA);

@@ -143,7 +143,8 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Cần xử lý đồng bộ'), findsNothing);
-      expect(find.text('Đã nấu'), findsOneWidget);
+      expect(find.text('Nấu'), findsOneWidget);
+      expect(find.text('Đã nấu'), findsNothing);
 
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pumpAndSettle();

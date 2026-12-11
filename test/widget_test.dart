@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:smart_recipe_planner/app/app.dart';
 import 'package:smart_recipe_planner/core/database/app_database.dart';
 import 'package:smart_recipe_planner/core/database/database_provider.dart';
+import 'package:smart_recipe_planner/core/network/network_status_provider.dart';
 
 void main() {
   testWidgets('navigates across 5 shells and switches Light/Dark theme', (
@@ -14,7 +15,10 @@ void main() {
 
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [appDatabaseProvider.overrideWithValue(db)],
+        overrides: [
+          appDatabaseProvider.overrideWithValue(db),
+          networkStatusProvider.overrideWith((ref) => Stream.value(true)),
+        ],
         child: const SmartRecipeApp(),
       ),
     );

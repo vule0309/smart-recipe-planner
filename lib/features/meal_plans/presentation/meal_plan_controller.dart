@@ -37,6 +37,20 @@ final weekMealEntriesProvider = StreamProvider<List<MealEntry>>((ref) async* {
   yield* ref.read(mealPlanRepositoryProvider).watchWeek(weekStart);
 });
 
+/// Streams all [MealEntry] items across the 6-week (42-day) grid of [monthFirstDay].
+final monthGridMealEntriesProvider =
+    StreamProvider.family<List<MealEntry>, LocalDate>((
+      ref,
+      monthFirstDay,
+    ) async* {
+      await ref.watch(pantryStarterInitProvider.future);
+      final gridStart = monthFirstDay.firstDayOfMonth.startOfWeekMonday();
+      final gridEnd = gridStart.addDays(41);
+      yield* ref
+          .read(mealPlanRepositoryProvider)
+          .watchRange(gridStart, gridEnd);
+    });
+
 /// Finds a single [MealEntry] reactively from [weekMealEntriesProvider].
 final mealEntryByIdProvider = Provider.family<AsyncValue<MealEntry?>, String>((
   ref,

@@ -125,6 +125,10 @@ class RecipeDetailPage extends ConsumerWidget {
                 style: Theme.of(context).textTheme.titleMedium,
               ),
               const SizedBox(height: 8),
+              if (recipe.ingredients.isEmpty)
+                const Text(
+                  'Chưa có dữ liệu nguyên liệu. Hãy kiểm tra đồng bộ hoặc bổ sung trong phần sửa món.',
+                ),
               for (final item in recipe.ingredients)
                 Card(
                   margin: const EdgeInsets.only(bottom: 6),
@@ -144,6 +148,10 @@ class RecipeDetailPage extends ConsumerWidget {
               const SizedBox(height: 16),
               Text('Cách nấu', style: Theme.of(context).textTheme.titleMedium),
               const SizedBox(height: 8),
+              if (recipe.steps.isEmpty)
+                const Text(
+                  'Chưa có dữ liệu cách nấu. Hãy kiểm tra đồng bộ hoặc bổ sung trong phần sửa món.',
+                ),
               for (final step in recipe.steps)
                 Card(
                   margin: const EdgeInsets.only(bottom: 8),

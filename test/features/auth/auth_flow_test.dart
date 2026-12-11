@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:smart_recipe_planner/app/app.dart';
 import 'package:smart_recipe_planner/core/database/app_database.dart';
 import 'package:smart_recipe_planner/core/database/database_provider.dart';
+import 'package:smart_recipe_planner/core/network/network_status_provider.dart';
 import 'package:smart_recipe_planner/core/errors/app_failure.dart';
 import 'package:smart_recipe_planner/core/ownership/owner_context.dart';
 import 'package:smart_recipe_planner/core/ownership/owner_context_notifier.dart';
@@ -98,6 +99,7 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            networkStatusProvider.overrideWith((ref) => Stream.value(true)),
             appDatabaseProvider.overrideWithValue(db),
             authRepositoryProvider.overrideWithValue(fakeAuth),
             ownerContextProvider.overrideWith(_SessionOnlyOwnerNotifier.new),
@@ -121,7 +123,10 @@ void main() {
       // Navigate to Thiết lập and sign out.
       await tester.tap(find.text('Thiết lập'));
       await tester.pumpAndSettle();
-      expect(find.text('Đã đăng nhập: a@example.com'), findsOneWidget);
+      expect(
+        find.textContaining('Đã đăng nhập: a@example.com'),
+        findsOneWidget,
+      );
 
       await tester.tap(find.text('Đăng xuất'));
       await tester.pumpAndSettle();

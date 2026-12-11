@@ -4,6 +4,8 @@ import 'dart:io';
 
 import 'package:supabase_flutter/supabase_flutter.dart' as sb;
 
+import '../../pantry/domain/ingredient.dart';
+import '../../pantry/domain/starter_ingredients.dart';
 import '../domain/outbox_entry.dart';
 import '../domain/sync_remote_gateway.dart';
 
@@ -42,6 +44,7 @@ class SupabaseSyncGateway implements SyncRemoteGateway {
       }
 
       final payload = jsonDecode(entry.payloadJson) as Map<String, dynamic>;
+      await _ensureStarterReferences(ownerId, payload);
 
       switch (entry.aggregateType) {
         case 'ingredient':
@@ -128,6 +131,42 @@ class SupabaseSyncGateway implements SyncRemoteGateway {
       'is_starter_catalog': payload['isStarterCatalog'] ?? false,
       'is_deleted': payload['isDeleted'] ?? false,
     });
+  }
+
+  // Starter IDs are created locally without outbox operations. Upload any
+  // referenced seeds before writing rows whose foreign keys require them.
+  Future<void> _ensureStarterReferences(
+    String ownerId,
+    Map<String, dynamic> payload,
+  ) async {
+    final references = <String?>{
+      payload['ingredientId'] as String?,
+      for (final item in payload['ingredients'] as List? ?? const [])
+        (item as Map)['ingredientId'] as String?,
+    };
+    final seeds = StarterIngredientCatalog.items.where(
+      (seed) => references.contains('starter_${ownerId}_${seed.key}'),
+    );
+    if (seeds.isEmpty) return;
+    await _client
+        .from('ingredients')
+        .upsert(
+          seeds
+              .map(
+                (seed) => {
+                  'id': 'starter_${ownerId}_${seed.key}',
+                  'owner_id': ownerId,
+                  'name': seed.name,
+                  'normalized_name': Ingredient.normalizeName(seed.name),
+                  'unit_group': seed.unitGroup.name,
+                  'default_unit': seed.defaultUnit.code,
+                  'is_starter_catalog': true,
+                },
+              )
+              .toList(),
+          onConflict: 'id',
+          ignoreDuplicates: true,
+        );
   }
 
   Future<void> _pushPantryLot(

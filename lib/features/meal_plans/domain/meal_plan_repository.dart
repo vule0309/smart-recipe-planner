@@ -9,6 +9,11 @@ abstract interface class MealPlanRepository {
 
   Stream<List<MealEntry>> watchWeek(LocalDate weekStartMonday);
 
+  Stream<List<MealEntry>> watchRange(
+    LocalDate startInclusive,
+    LocalDate endInclusive,
+  );
+
   Future<MealEntry?> findById(String entryId);
 
   Future<MealEntry> addMealEntry({

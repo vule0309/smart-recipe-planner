@@ -92,7 +92,8 @@ class Recipe {
     (item) => !item.isOptional && !item.isQuantifiedAndStandardized,
   );
 
-  bool get hasCompleteCalculationData => !hasUnquantifiedRequiredIngredients;
+  bool get hasCompleteCalculationData =>
+      ingredients.isNotEmpty && !hasUnquantifiedRequiredIngredients;
 }
 
 /// Input draft for creating or updating a recipe.

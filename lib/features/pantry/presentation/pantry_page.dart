@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/time/local_date.dart';
+import '../../sync/presentation/sync_controller.dart';
 import '../domain/pantry_lot.dart';
 import '../domain/pantry_summary.dart';
 import 'pantry_controller.dart';
@@ -47,34 +48,48 @@ class PantryPage extends ConsumerWidget {
         ),
         data: (summaries) {
           if (summaries.isEmpty) {
-            return Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Icons.kitchen_outlined,
-                      size: 56,
-                      color: Theme.of(context).colorScheme.primary,
+            return RefreshIndicator(
+              onRefresh: () =>
+                  ref.read(syncControllerProvider.notifier).syncNow(),
+              child: LayoutBuilder(
+                builder: (context, constraints) => SingleChildScrollView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      minHeight: constraints.maxHeight,
                     ),
-                    const SizedBox(height: 12),
-                    Text(
-                      'Kho nguyên liệu đang trống',
-                      style: Theme.of(context).textTheme.titleMedium,
+                    child: Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.kitchen_outlined,
+                              size: 56,
+                              color: Theme.of(context).colorScheme.primary,
+                            ),
+                            const SizedBox(height: 12),
+                            Text(
+                              'Kho nguyên liệu đang trống',
+                              style: Theme.of(context).textTheme.titleMedium,
+                            ),
+                            const SizedBox(height: 8),
+                            const Text(
+                              'Thêm nguyên liệu đang có để AI gợi ý món và kiểm tra thực đơn.',
+                              textAlign: TextAlign.center,
+                            ),
+                            const SizedBox(height: 16),
+                            FilledButton.icon(
+                              onPressed: () => PantryLotFormSheet.show(context),
+                              icon: const Icon(Icons.add),
+                              label: const Text('Thêm lô đầu tiên'),
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
-                    const SizedBox(height: 8),
-                    const Text(
-                      'Thêm nguyên liệu đang có để AI gợi ý món và kiểm tra thực đơn.',
-                      textAlign: TextAlign.center,
-                    ),
-                    const SizedBox(height: 16),
-                    FilledButton.icon(
-                      onPressed: () => PantryLotFormSheet.show(context),
-                      icon: const Icon(Icons.add),
-                      label: const Text('Thêm lô đầu tiên'),
-                    ),
-                  ],
+                  ),
                 ),
               ),
             );
@@ -101,40 +116,55 @@ class PantryPage extends ConsumerWidget {
                     ref.read(pantryFilterProvider.notifier).setFilter(filter),
               ),
               Expanded(
-                child: filtered.isEmpty
-                    ? Center(
-                        child: Padding(
-                          padding: const EdgeInsets.all(24),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                'Không có nguyên liệu nào thuộc mục "${activeFilter.labelVi}".',
-                                textAlign: TextAlign.center,
+                child: RefreshIndicator(
+                  onRefresh: () =>
+                      ref.read(syncControllerProvider.notifier).syncNow(),
+                  child: filtered.isEmpty
+                      ? LayoutBuilder(
+                          builder: (context, constraints) => SingleChildScrollView(
+                            physics: const AlwaysScrollableScrollPhysics(),
+                            child: ConstrainedBox(
+                              constraints: BoxConstraints(
+                                minHeight: constraints.maxHeight,
                               ),
-                              const SizedBox(height: 12),
-                              TextButton(
-                                onPressed: () => ref
-                                    .read(pantryFilterProvider.notifier)
-                                    .setFilter(PantryFilter.all),
-                                child: const Text('Xem tất cả'),
+                              child: Center(
+                                child: Padding(
+                                  padding: const EdgeInsets.all(24),
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Text(
+                                        'Không có nguyên liệu nào thuộc mục "${activeFilter.labelVi}".',
+                                        textAlign: TextAlign.center,
+                                      ),
+                                      const SizedBox(height: 12),
+                                      TextButton(
+                                        onPressed: () => ref
+                                            .read(pantryFilterProvider.notifier)
+                                            .setFilter(PantryFilter.all),
+                                        child: const Text('Xem tất cả'),
+                                      ),
+                                    ],
+                                  ),
+                                ),
                               ),
-                            ],
+                            ),
                           ),
+                        )
+                      : ListView.builder(
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          padding: const EdgeInsets.fromLTRB(16, 8, 16, 88),
+                          itemCount: filtered.length,
+                          itemBuilder: (context, index) {
+                            final summary = filtered[index];
+                            return _IngredientSummaryCard(
+                              summary: summary,
+                              today: today,
+                              warningDays: warningDays,
+                            );
+                          },
                         ),
-                      )
-                    : ListView.builder(
-                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 88),
-                        itemCount: filtered.length,
-                        itemBuilder: (context, index) {
-                          final summary = filtered[index];
-                          return _IngredientSummaryCard(
-                            summary: summary,
-                            today: today,
-                            warningDays: warningDays,
-                          );
-                        },
-                      ),
+                ),
               ),
             ],
           );

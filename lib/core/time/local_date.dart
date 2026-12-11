@@ -57,6 +57,27 @@ class LocalDate implements Comparable<LocalDate> {
     return LocalDate(dt.year, dt.month, dt.day);
   }
 
+  /// Returns the number of days in [year]-[month].
+  static int daysInMonth(int year, int month) {
+    if (month < 1 || month > 12) {
+      throw ValidationFailure('Tháng không hợp lệ: $month');
+    }
+    return DateTime.utc(year, month + 1, 0).day;
+  }
+
+  /// First day of the month containing this date.
+  LocalDate get firstDayOfMonth => LocalDate(year, month, 1);
+
+  /// Shifts this date by [months], clamping the day to the target month's length.
+  LocalDate addMonths(int months) {
+    final totalMonths = (year * 12 + (month - 1)) + months;
+    final targetYear =
+        totalMonths ~/ 12 - (totalMonths < 0 && totalMonths % 12 != 0 ? 1 : 0);
+    final targetMonth = ((totalMonths % 12) + 12) % 12 + 1;
+    final maxDay = daysInMonth(targetYear, targetMonth);
+    return LocalDate(targetYear, targetMonth, day > maxDay ? maxDay : day);
+  }
+
   /// ISO weekday: 1 = Monday .. 7 = Sunday.
   int get weekday => DateTime.utc(year, month, day).weekday;
 

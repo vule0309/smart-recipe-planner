@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/quantity/exact_quantity.dart';
 import '../../../core/quantity/measurement_unit.dart';
+import '../../../core/widgets/searchable_picker_field.dart';
 import '../../pantry/domain/ingredient.dart';
 import '../../pantry/presentation/pantry_controller.dart';
 import '../domain/recipe.dart';
@@ -284,23 +285,24 @@ class _RecipeFormPageState extends ConsumerState<RecipeFormPage> {
             Row(
               children: [
                 Expanded(
-                  child: DropdownButtonFormField<String?>(
-                    initialValue: row.isCustomOptional
+                  child: SearchablePickerField<String?>(
+                    labelText: 'Chọn nguyên liệu',
+                    sheetTitle: 'Chọn nguyên liệu',
+                    selectedValue: row.isCustomOptional
                         ? null
                         : (selectedCatalog?.id),
-                    decoration: const InputDecoration(
-                      labelText: 'Chọn nguyên liệu',
-                      border: OutlineInputBorder(),
-                    ),
-                    items: [
+                    options: [
                       for (final item in catalog)
-                        DropdownMenuItem<String?>(
+                        PickerOption<String?>(
                           value: item.id,
-                          child: Text(item.name),
+                          label: item.name,
+                          subtitle:
+                              'Đơn vị mặc định: ${item.defaultUnit.labelVi}',
                         ),
-                      const DropdownMenuItem<String?>(
+                      const PickerOption<String?>(
                         value: null,
-                        child: Text('Gia vị / tùy chọn khác'),
+                        label: 'Gia vị / tùy chọn khác',
+                        subtitle: 'Nhập tên tự do, không trừ kho chuẩn',
                       ),
                     ],
                     onChanged: (value) {
@@ -350,7 +352,7 @@ class _RecipeFormPageState extends ConsumerState<RecipeFormPage> {
             Row(
               children: [
                 Expanded(
-                  flex: 2,
+                  flex: 3,
                   child: TextFormField(
                     controller: row.qtyController,
                     keyboardType: const TextInputType.numberWithOptions(
@@ -379,8 +381,10 @@ class _RecipeFormPageState extends ConsumerState<RecipeFormPage> {
                 ),
                 const SizedBox(width: 10),
                 Expanded(
+                  flex: 2,
                   child: DropdownButtonFormField<MeasurementUnit>(
                     initialValue: activeUnit,
+                    isExpanded: true,
                     decoration: const InputDecoration(
                       labelText: 'Đơn vị',
                       border: OutlineInputBorder(),
@@ -389,7 +393,10 @@ class _RecipeFormPageState extends ConsumerState<RecipeFormPage> {
                         .map(
                           (u) => DropdownMenuItem(
                             value: u,
-                            child: Text(u.labelVi),
+                            child: Text(
+                              u.labelVi,
+                              overflow: TextOverflow.ellipsis,
+                            ),
                           ),
                         )
                         .toList(growable: false),

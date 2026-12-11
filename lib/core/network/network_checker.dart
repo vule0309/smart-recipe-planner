@@ -8,7 +8,7 @@ abstract interface class NetworkChecker {
   Future<bool> hasConnection();
 }
 
-/// Default `dart:io` DNS lookup checker targeting the configured Supabase host.
+/// Checks whether a connection to the configured Supabase endpoint is possible.
 class IoNetworkChecker implements NetworkChecker {
   const IoNetworkChecker({this.timeout = const Duration(seconds: 3)});
 
@@ -16,29 +16,32 @@ class IoNetworkChecker implements NetworkChecker {
 
   @override
   Future<bool> hasConnection() async {
-    final host = _resolveTargetHost();
-    if (host == null) {
+    final target = _resolveTarget();
+    if (target == null) {
       return false;
     }
+    Socket? socket;
     try {
-      final addresses = await InternetAddress.lookup(host).timeout(timeout);
-      return addresses.any((addr) => addr.rawAddress.isNotEmpty);
+      socket = await Socket.connect(target.host, target.port, timeout: timeout);
+      return true;
     } on SocketException {
       return false;
     } on TimeoutException {
       return false;
     } catch (_) {
       return false;
+    } finally {
+      socket?.destroy();
     }
   }
 
-  String? _resolveTargetHost() {
+  Uri? _resolveTarget() {
     if (SupabaseConfig.isConfigured) {
       final parsed = Uri.tryParse(SupabaseConfig.url);
       if (parsed != null && parsed.host.trim().isNotEmpty) {
-        return parsed.host.trim();
+        return parsed;
       }
     }
-    return 'supabase.co';
+    return Uri.parse('https://supabase.co');
   }
 }
