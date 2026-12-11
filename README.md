@@ -2,7 +2,7 @@
 
 Ứng dụng di động giúp người dùng quản lý nguyên liệu đang có, nhận gợi ý món ăn từ AI, lưu món kèm cách nấu và sắp xếp thực đơn tuần.
 
-**Trạng thái hiện tại** — Bản Android đã có kho nguyên liệu, sổ tay món ăn và thực đơn tuần lưu trên thiết bị bằng Drift/SQLite. Người dùng có thể xếp món vào bữa, kiểm tra nguyên liệu, xác nhận đã nấu để trừ kho và hoàn tác. Đăng nhập và đồng bộ theo tài khoản đã được kiểm thử trên project Supabase test. Gợi ý AI và thông báo nhắc hạn đang trong kế hoạch.
+**Trạng thái hiện tại** — Bản Android đã có kho nguyên liệu, sổ tay món ăn và thực đơn tuần lưu trên thiết bị bằng Drift/SQLite. Người dùng có thể xếp món vào bữa, kiểm tra nguyên liệu, xác nhận đã nấu để trừ kho và hoàn tác. Đăng nhập và đồng bộ theo tài khoản đã được kiểm thử trên project Supabase test. App có thể nhận gợi ý món dần từ Gemini qua Supabase, đối chiếu với kho và lưu món vào sổ tay. Thông báo nhắc hạn đang trong kế hoạch.
 
 ## Chức năng chính
 
@@ -53,6 +53,8 @@ flutter run -d emulator-5554
 ```
 
 Thay `emulator-5554` bằng mã thiết bị Android hiển thị trong `flutter devices` nếu dùng thiết bị khác. Để tạo APK debug, chạy `flutter build apk --debug`. Tệp đầu ra nằm tại `build/app/outputs/flutter-apk/app-debug.apk`.
+
+Để thử đăng nhập và gợi ý AI, thêm `--dart-define-from-file=.env.supabase.json` vào lệnh `flutter run`. Tệp local cần hai trường `SUPABASE_URL` và `SUPABASE_ANON_KEY` (publishable key). Project Supabase cần Edge Function `suggest-recipe` với `GEMINI_API_KEY` được lưu trong Edge Function Secrets.
 
 Các ca đồng bộ với Supabase thật tạo tài khoản và dữ liệu thử nghiệm. Chạy chúng trên project dành cho kiểm thử với Project URL và publishable key lưu trong `.env.supabase.json` local.
 

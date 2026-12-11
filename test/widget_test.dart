@@ -25,7 +25,7 @@ void main() {
 
     await tester.tap(find.text('AI'));
     await tester.pumpAndSettle();
-    expect(find.text('AI gợi ý món ăn'), findsNWidgets(2));
+    expect(find.text('AI gợi ý món ăn'), findsOneWidget);
 
     await tester.tap(find.text('Sổ tay'));
     await tester.pumpAndSettle();

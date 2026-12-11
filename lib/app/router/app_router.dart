@@ -4,7 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/ownership/owner_context.dart';
 import '../../core/ownership/owner_context_notifier.dart';
-import '../../features/ai_suggestions/presentation/ai_placeholder_page.dart';
+import '../../features/ai_suggestions/presentation/ai_suggestions_page.dart';
 import '../../features/auth/presentation/auth_page.dart';
 import '../../features/meal_plans/presentation/meal_plan_page.dart';
 import '../../features/pantry/presentation/pantry_page.dart';
@@ -73,7 +73,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             routes: [
               GoRoute(
                 path: AppRoutes.ai,
-                builder: (context, state) => const AiPlaceholderPage(),
+                builder: (context, state) => const AiSuggestionsPage(),
               ),
             ],
           ),
