@@ -1,0 +1,50 @@
+default_platform(:android)
+
+platform :android do
+  desc "Run formatting, static analysis, and unit/widget tests"
+  lane :verify do
+    Dir.chdir("..") do
+      sh("flutter", "pub", "get")
+      sh("dart", "format", "--output=none", "--set-exit-if-changed", "lib", "test")
+      sh("flutter", "analyze")
+      sh("flutter", "test", "--reporter", "expanded")
+    end
+  end
+
+  desc "Build unsigned debug APK"
+  lane :build_debug do
+    Dir.chdir("..") do
+      sh("flutter", "build", "apk", "--debug")
+    end
+  end
+
+  desc "Build signed release APK and AAB using CI secrets or local key.properties"
+  lane :build_signed_release do
+    key_props = File.expand_path("../key.properties", __dir__)
+    has_env_signing = !ENV["ANDROID_KEYSTORE_PATH"].to_s.empty? &&
+                      File.exist?(ENV["ANDROID_KEYSTORE_PATH"].to_s) &&
+                      !ENV["ANDROID_KEYSTORE_PASSWORD"].to_s.empty? &&
+                      !ENV["ANDROID_KEY_ALIAS"].to_s.empty? &&
+                      !ENV["ANDROID_KEY_PASSWORD"].to_s.empty?
+
+    unless File.exist?(key_props) || has_env_signing
+      UI.user_error!(
+        "Missing Android release signing credentials. " \
+        "Provide android/key.properties locally or set ANDROID_KEYSTORE_PATH, " \
+        "ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, and ANDROID_KEY_PASSWORD."
+      )
+    end
+
+    dart_defines = []
+    unless ENV["SUPABASE_URL"].to_s.empty? || ENV["SUPABASE_ANON_KEY"].to_s.empty?
+      dart_defines << "--dart-define=SUPABASE_URL=#{ENV['SUPABASE_URL']}"
+      dart_defines << "--dart-define=SUPABASE_ANON_KEY=#{ENV['SUPABASE_ANON_KEY']}"
+    end
+
+    Dir.chdir("..") do
+      sh("flutter", "pub", "get")
+      sh("flutter", "build", "apk", "--release", *dart_defines)
+      sh("flutter", "build", "appbundle", "--release", *dart_defines)
+    end
+  end
+end
