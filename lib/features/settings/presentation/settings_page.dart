@@ -6,6 +6,8 @@ import '../../../core/config/app_info.dart';
 import '../../../core/ownership/owner_context_notifier.dart';
 import '../../auth/presentation/auth_controller.dart';
 import '../../auth/presentation/auth_page.dart';
+import '../../notifications/domain/expiry_notification_gateway.dart';
+import '../../notifications/presentation/expiry_notification_controller.dart';
 import '../../pantry/presentation/pantry_controller.dart';
 import '../../sync/data/drift_outbox_repository.dart';
 import '../../sync/data/drift_sync_reconciliation_repository.dart';
@@ -25,6 +27,7 @@ class SettingsPage extends ConsumerWidget {
     final owner = ref.watch(ownerContextProvider);
     final session = ref.watch(authSessionProvider).value;
     final syncStatus = ref.watch(syncControllerProvider);
+    final notifState = ref.watch(expiryNotificationControllerProvider);
     final theme = Theme.of(context);
 
     final String accountSubtitle;
@@ -128,7 +131,7 @@ class SettingsPage extends ConsumerWidget {
             leading: const Icon(Icons.notifications_outlined),
             title: const Text('Nhắc hạn nguyên liệu'),
             subtitle: Text(
-              'Cảnh báo trước $warningDays ngày (thông báo OS ở F06)',
+              _formatNotificationSubtitle(warningDays, notifState),
             ),
             trailing: DropdownButton<int>(
               value: warningDays,
@@ -147,6 +150,37 @@ class SettingsPage extends ConsumerWidget {
               },
             ),
           ),
+          if (notifState.permissionStatus ==
+              NotificationPermissionStatus.denied)
+            Padding(
+              padding: const EdgeInsets.only(left: 56, right: 16, bottom: 8),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: OutlinedButton.icon(
+                  onPressed: notifState.isCheckingPermission
+                      ? null
+                      : () async {
+                          final status = await ref
+                              .read(
+                                expiryNotificationControllerProvider.notifier,
+                              )
+                              .requestPermission();
+                          if (!context.mounted) return;
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                status == NotificationPermissionStatus.granted
+                                    ? 'Đã bật thông báo nhắc hạn nguyên liệu.'
+                                    : 'Chưa được cấp quyền thông báo. Quản lý kho vẫn hoạt động bình thường.',
+                              ),
+                            ),
+                          );
+                        },
+                  icon: const Icon(Icons.notifications_active_outlined),
+                  label: const Text('Cấp quyền thông báo'),
+                ),
+              ),
+            ),
           const ListTile(
             leading: Icon(Icons.info_outline),
             title: Text(AppInfo.appName),
@@ -255,5 +289,20 @@ class SettingsPage extends ConsumerWidget {
         ],
       ),
     );
+  }
+
+  static String _formatNotificationSubtitle(
+    int warningDays,
+    ExpiryNotificationState notifState,
+  ) {
+    final statusText = switch (notifState.permissionStatus) {
+      NotificationPermissionStatus.granted =>
+        'Đã bật (${notifState.scheduledCount} lịch nhắc)',
+      NotificationPermissionStatus.denied =>
+        'Chưa cấp quyền thông báo (chỉ hiển thị trong kho)',
+      NotificationPermissionStatus.unsupported =>
+        'Cảnh báo trong ứng dụng (${notifState.scheduledCount} lô)',
+    };
+    return 'Cảnh báo trước $warningDays ngày · $statusText';
   }
 }

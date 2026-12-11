@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/ownership/owner_context.dart';
 import '../core/ownership/owner_context_notifier.dart';
+import '../features/notifications/presentation/expiry_notification_controller.dart';
 import '../features/sync/presentation/sync_controller.dart';
 import 'router/app_router.dart';
 import 'theme/app_theme.dart';
@@ -49,6 +50,7 @@ class _SmartRecipeAppState extends ConsumerState<SmartRecipeApp>
 
     final router = ref.watch(appRouterProvider);
     final themeMode = ref.watch(themeModeProvider);
+    ref.watch(expiryNotificationControllerProvider);
 
     return MaterialApp.router(
       title: 'Sổ Tay Món Ăn',

@@ -2,7 +2,7 @@
 
 Ứng dụng di động giúp người dùng quản lý nguyên liệu đang có, nhận gợi ý món ăn từ AI, lưu món kèm cách nấu và sắp xếp thực đơn tuần.
 
-**Trạng thái hiện tại** — Bản Android đã có kho nguyên liệu, sổ tay món ăn và thực đơn tuần lưu trên thiết bị bằng Drift/SQLite. Người dùng có thể xếp món vào bữa, kiểm tra nguyên liệu, xác nhận đã nấu để trừ kho và hoàn tác. Đăng nhập và đồng bộ theo tài khoản đã được kiểm thử trên project Supabase test. App có thể nhận gợi ý món dần từ Gemini qua Supabase, đối chiếu với kho và lưu món vào sổ tay. Thông báo nhắc hạn đang trong kế hoạch.
+**Trạng thái hiện tại** — Bản Android đã có kho nguyên liệu, sổ tay món ăn và thực đơn tuần lưu trên thiết bị bằng Drift/SQLite. Người dùng có thể xếp món vào bữa, kiểm tra nguyên liệu, xác nhận đã nấu để trừ kho và hoàn tác. Đăng nhập và đồng bộ theo tài khoản đã được kiểm thử trên project Supabase test. App có thể nhận gợi ý món dần từ Gemini qua Supabase, đối chiếu với kho và lưu món vào sổ tay. Android hỗ trợ thông báo nhắc hạn, còn thanh điều hướng hiển thị thay đổi chờ đồng bộ và xung đột.
 
 ## Chức năng chính
 
@@ -40,7 +40,7 @@ Giao diện truy cập nghiệp vụ qua use case và repository. Dữ liệu c�
 
 ## Cài đặt và chạy
 
-Môi trường đã dùng để kiểm tra gồm Flutter 3.47.7 (Dart 3.13.5), JDK 21 và Android SDK. Khởi động máy ảo Android hoặc kết nối thiết bị Android, rồi chạy các lệnh sau tại thư mục dự án.
+Môi trường đã dùng để kiểm tra gồm Flutter 3.47.7 (Dart 3.13.5), JDK 21 và Android SDK với platform API 37. Khởi động máy ảo Android hoặc kết nối thiết bị Android, rồi chạy các lệnh sau tại thư mục dự án.
 
 ```powershell
 flutter pub get
