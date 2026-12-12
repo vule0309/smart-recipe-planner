@@ -35,6 +35,7 @@
 | Thành phần | Công nghệ sử dụng |
 | --- | --- |
 | Framework & Ngôn ngữ | Flutter `3.47.7` / Dart `3.13.5` (Material 3, Light & Dark Mode) |
+| Kiến trúc | Feature-first Clean Architecture (`Domain` thuần Dart – `Data` – `Presentation`) |
 | State Management & Routing | `flutter_riverpod`, `go_router` |
 | Lưu trữ cục bộ (Offline-first) | `drift` (SQLite) + `shared_preferences` |
 | Backend, Auth & Sync | Supabase Auth, PostgreSQL, RLS, Atomic RPCs |

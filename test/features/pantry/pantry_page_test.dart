@@ -293,11 +293,36 @@ void main() {
       expect(find.text('Cà chua'), findsOneWidget);
       expect(find.text('Trứng gà'), findsNothing);
 
-      await tester.ensureVisible(find.text('Chưa rõ hạn (1)'));
+      await tester.scrollUntilVisible(
+        find.text('Chưa rõ hạn (1)'),
+        100,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Chưa rõ hạn (1)'));
       await tester.pumpAndSettle();
       expect(find.text('Gạo'), findsOneWidget);
       expect(find.textContaining('Chưa có thông tin hạn dùng'), findsOneWidget);
+
+      // Switch back to all and verify search filtering + clear button.
+      await tester.scrollUntilVisible(
+        find.text('Tất cả (3)'),
+        -100,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Tất cả (3)'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Tìm nguyên liệu trong kho...'),
+        'trứng',
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Trứng gà'), findsOneWidget);
+      expect(find.text('Cà chua'), findsNothing);
+      await tester.tap(find.byTooltip('Xóa tìm kiếm'));
+      await tester.pumpAndSettle();
+      expect(find.text('Cà chua'), findsOneWidget);
 
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump(Duration.zero);

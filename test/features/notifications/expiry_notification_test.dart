@@ -276,4 +276,78 @@ void main() {
     expect(gateway.cancelAllCalls, greaterThanOrEqualTo(1));
     expect(gateway.lastSynced, isEmpty);
   });
+
+  test('setPhoneNotificationsEnabled toggles OS schedules and requests permission when denied', () async {
+    final db = AppDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+
+    final owner = OwnerContext.authenticated(ownerId: 'u-toggle');
+    final ownerNotifier = _TestOwnerNotifier(owner);
+    final pantryRepo = DriftPantryRepository(
+      database: db,
+      ownerContextProvider: _StaticOwnerProvider(owner),
+      idGenerator: UuidV4Generator(),
+    );
+    final gateway = _FakeNotificationGateway(
+      permission: NotificationPermissionStatus.granted,
+    );
+
+    final container = ProviderContainer(
+      overrides: [
+        appDatabaseProvider.overrideWithValue(db),
+        ownerContextProvider.overrideWith(() => ownerNotifier),
+        pantryRepositoryProvider.overrideWithValue(pantryRepo),
+        expiryNotificationGatewayProvider.overrideWithValue(gateway),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    await pantryRepo.ensureStarterCatalog();
+    final sub = container.listen(
+      expiryNotificationControllerProvider,
+      (_, _) {},
+    );
+    addTearDown(sub.close);
+
+    final item = (await pantryRepo.listIngredients()).first;
+    await pantryRepo.addLot(
+      ingredientId: item.id,
+      quantity: ExactQuantity.fromDecimal(1, item.defaultUnit),
+      expiryDate: LocalDate.today().addDays(3),
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 80));
+
+    expect(
+      container.read(expiryNotificationControllerProvider).scheduledCount,
+      1,
+    );
+    expect(gateway.lastSynced, hasLength(1));
+
+    // Disable phone notifications -> cancels OS schedules and zeros count.
+    await container
+        .read(expiryNotificationControllerProvider.notifier)
+        .setPhoneNotificationsEnabled(false);
+    await Future<void>.delayed(const Duration(milliseconds: 80));
+
+    expect(container.read(expiryNotificationsEnabledProvider), isFalse);
+    expect(
+      container.read(expiryNotificationControllerProvider).scheduledCount,
+      0,
+    );
+    expect(gateway.cancelAllCalls, greaterThanOrEqualTo(1));
+    expect(gateway.lastSynced, isEmpty);
+
+    // Re-enable -> reschedules existing lots.
+    await container
+        .read(expiryNotificationControllerProvider.notifier)
+        .setPhoneNotificationsEnabled(true);
+    await Future<void>.delayed(const Duration(milliseconds: 80));
+
+    expect(container.read(expiryNotificationsEnabledProvider), isTrue);
+    expect(
+      container.read(expiryNotificationControllerProvider).scheduledCount,
+      1,
+    );
+    expect(gateway.lastSynced, hasLength(1));
+  });
 }

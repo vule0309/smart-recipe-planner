@@ -1,51 +1,18 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:supabase_flutter/supabase_flutter.dart' as sb;
 
-import '../../../core/config/supabase_config.dart';
 import '../../../core/database/database_provider.dart';
 import '../../../core/ownership/owner_context_notifier.dart';
+import '../../meal_plans/domain/cooking_event.dart';
 import '../data/drift_outbox_repository.dart';
+import '../data/drift_sync_reconciliation_repository.dart';
 import '../data/drift_sync_store.dart';
-import '../data/supabase_sync_gateway.dart';
+import '../data/supabase_sync_gateway.dart' show syncRemoteGatewayProvider;
 import '../domain/outbox_entry.dart';
+import '../domain/sync_conflict.dart';
 import '../domain/sync_engine.dart';
 import '../domain/sync_remote_gateway.dart';
 
-class _NoopSyncRemoteGateway implements SyncRemoteGateway {
-  @override
-  Future<SyncPullBundle> pullChanges({
-    required String ownerId,
-    String? cursorIso,
-  }) async {
-    return const SyncPullBundle(
-      ingredients: [],
-      pantryLots: [],
-      recipes: [],
-      recipeIngredients: [],
-      recipeSteps: [],
-      mealEntries: [],
-    );
-  }
-
-  @override
-  Future<SyncPushResult> pushOperation({
-    required String ownerId,
-    required OutboxEntry entry,
-  }) async {
-    return const SyncPushResult(
-      outcome: SyncPushOutcome.unknownNetworkError,
-      errorCode: 'supabase_not_configured',
-      errorMessage: 'Chưa cấu hình Supabase để đồng bộ.',
-    );
-  }
-}
-
-final syncRemoteGatewayProvider = Provider<SyncRemoteGateway>((ref) {
-  if (SupabaseConfig.isConfigured) {
-    return SupabaseSyncGateway(sb.Supabase.instance.client);
-  }
-  return _NoopSyncRemoteGateway();
-});
+export '../data/supabase_sync_gateway.dart' show syncRemoteGatewayProvider;
 
 final syncEngineProvider = Provider<SyncEngine>((ref) {
   final db = ref.watch(appDatabaseProvider);
@@ -145,6 +112,39 @@ class SyncController extends Notifier<SyncStatusSnapshot> {
     } finally {
       _isSyncing = false;
     }
+  }
+
+  Future<int> countUnsyncedChanges() async {
+    final entries = await ref.read(outboxRepositoryProvider).listAll();
+    return entries
+        .where(
+          (entry) =>
+              entry.status != OutboxStatus.accepted &&
+              entry.status != OutboxStatus.resolved,
+        )
+        .length;
+  }
+
+  Future<List<SyncConflictItem>> listConflicts() {
+    return ref.read(syncReconciliationRepositoryProvider).listConflicts();
+  }
+
+  Future<void> cancelRejectedCooking(String operationId) {
+    return ref
+        .read(syncReconciliationRepositoryProvider)
+        .cancelRejectedCooking(operationId);
+  }
+
+  Future<void> resubmitRejectedCooking({
+    required String rejectedOperationId,
+    required List<ActualIngredientUsage> adjustedUsages,
+  }) {
+    return ref
+        .read(syncReconciliationRepositoryProvider)
+        .resubmitRejectedCooking(
+          rejectedOperationId: rejectedOperationId,
+          adjustedUsages: adjustedUsages,
+        );
   }
 }
 

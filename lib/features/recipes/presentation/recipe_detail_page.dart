@@ -19,21 +19,25 @@ class RecipeDetailPage extends ConsumerWidget {
       loading: () =>
           const Scaffold(body: Center(child: CircularProgressIndicator())),
       error: (err, _) => Scaffold(
-        appBar: AppBar(title: const Text('Chi tiết món ăn')),
+        appBar: AppBar(title: const Text('Chi tiết món')),
         body: Center(child: Text('Không thể tải món ăn: $err')),
       ),
       data: (recipe) {
         if (recipe == null) {
           return Scaffold(
-            appBar: AppBar(title: const Text('Chi tiết món ăn')),
+            appBar: AppBar(title: const Text('Chi tiết món')),
             body: const Center(child: Text('Món ăn không còn tồn tại.')),
           );
         }
 
-        final colorScheme = Theme.of(context).colorScheme;
+        final theme = Theme.of(context);
+        final colorScheme = theme.colorScheme;
+        final textTheme = theme.textTheme;
+        final isAi = recipe.source == RecipeSource.ai;
+
         return Scaffold(
           appBar: AppBar(
-            title: Text(recipe.name),
+            title: const Text('Chi tiết món'),
             actions: [
               IconButton(
                 tooltip: recipe.isFavorite ? 'Bỏ yêu thích' : 'Yêu thích',
@@ -69,95 +73,164 @@ class RecipeDetailPage extends ConsumerWidget {
             ],
           ),
           body: ListView(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
             children: [
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  Chip(
-                    avatar: const Icon(Icons.people_outline, size: 18),
-                    label: Text('${recipe.baseServings} khẩu phần'),
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        recipe.name,
+                        style: textTheme.headlineSmall?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          _DetailMetaBadge(
+                            icon: Icons.people_outline,
+                            label: '${recipe.baseServings} khẩu phần',
+                          ),
+                          if (recipe.estimatedMinutes != null)
+                            _DetailMetaBadge(
+                              icon: Icons.schedule,
+                              label: '${recipe.estimatedMinutes} phút',
+                            ),
+                          _DetailMetaBadge(
+                            icon: isAi
+                                ? Icons.auto_awesome_outlined
+                                : Icons.edit_note_outlined,
+                            label: isAi ? 'Gợi ý từ AI' : 'Tự thêm',
+                            backgroundColor: isAi
+                                ? colorScheme.secondaryContainer
+                                : null,
+                            foregroundColor: isAi
+                                ? colorScheme.onSecondaryContainer
+                                : null,
+                          ),
+                        ],
+                      ),
+                    ],
                   ),
-                  if (recipe.estimatedMinutes != null)
-                    Chip(
-                      avatar: const Icon(Icons.schedule, size: 18),
-                      label: Text('${recipe.estimatedMinutes} phút'),
+                ),
+              ),
+              if (!recipe.hasCompleteCalculationData) ...[
+                const SizedBox(height: 12),
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: colorScheme.errorContainer,
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.warning_amber_rounded,
+                        color: colorScheme.onErrorContainer,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          'Món ăn có nguyên liệu bắt buộc chưa đủ định lượng chuẩn — cần bổ sung để kiểm tra nguyên liệu và trừ kho chính xác.',
+                          style: textTheme.bodySmall?.copyWith(
+                            color: colorScheme.onErrorContainer,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+              const SizedBox(height: 20),
+              Row(
+                children: [
+                  Text(
+                    'Nguyên liệu',
+                    style: textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
                     ),
-                  Chip(
-                    label: Text(
-                      recipe.source == RecipeSource.ai
-                          ? 'Gợi ý từ AI'
-                          : 'Tự thêm',
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    '(${recipe.ingredients.length})',
+                    style: textTheme.bodyMedium?.copyWith(
+                      color: colorScheme.onSurfaceVariant,
                     ),
                   ),
                 ],
               ),
-              if (!recipe.hasCompleteCalculationData) ...[
-                const SizedBox(height: 12),
-                Card(
-                  color: colorScheme.errorContainer,
+              const SizedBox(height: 8),
+              if (recipe.ingredients.isEmpty)
+                const Card(
                   child: Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: Row(
+                    padding: EdgeInsets.all(16),
+                    child: Text(
+                      'Chưa có dữ liệu nguyên liệu. Hãy kiểm tra đồng bộ hoặc bổ sung trong phần sửa món.',
+                    ),
+                  ),
+                )
+              else
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 6,
+                    ),
+                    child: Column(
                       children: [
-                        Icon(
-                          Icons.warning_amber_rounded,
-                          color: colorScheme.onErrorContainer,
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            'Món ăn có nguyên liệu bắt buộc chưa đủ định lượng chuẩn — cần bổ sung để kiểm tra nguyên liệu và trừ kho chính xác.',
-                            style: TextStyle(
-                              color: colorScheme.onErrorContainer,
-                            ),
-                          ),
-                        ),
+                        for (var i = 0; i < recipe.ingredients.length; i++) ...[
+                          if (i > 0) const Divider(height: 1),
+                          _IngredientRow(item: recipe.ingredients[i]),
+                        ],
                       ],
                     ),
                   ),
                 ),
-              ],
-              const SizedBox(height: 16),
-              Text(
-                'Nguyên liệu',
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
-              const SizedBox(height: 8),
-              if (recipe.ingredients.isEmpty)
-                const Text(
-                  'Chưa có dữ liệu nguyên liệu. Hãy kiểm tra đồng bộ hoặc bổ sung trong phần sửa món.',
-                ),
-              for (final item in recipe.ingredients)
-                Card(
-                  margin: const EdgeInsets.only(bottom: 6),
-                  child: ListTile(
-                    title: Text(item.displayName),
-                    subtitle: item.isOptional
-                        ? const Text('Tùy chọn')
-                        : (!item.isQuantifiedAndStandardized
-                              ? const Text('Chưa đủ định lượng chuẩn')
-                              : null),
-                    trailing: Text(
-                      item.quantity?.formatDisplay() ??
-                          (item.note ?? 'Chưa có định lượng'),
+              const SizedBox(height: 20),
+              Row(
+                children: [
+                  Text(
+                    'Cách nấu',
+                    style: textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
-                ),
-              const SizedBox(height: 16),
-              Text('Cách nấu', style: Theme.of(context).textTheme.titleMedium),
+                  const SizedBox(width: 8),
+                  Text(
+                    '(${recipe.steps.length} bước)',
+                    style: textTheme.bodyMedium?.copyWith(
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
               const SizedBox(height: 8),
               if (recipe.steps.isEmpty)
-                const Text(
-                  'Chưa có dữ liệu cách nấu. Hãy kiểm tra đồng bộ hoặc bổ sung trong phần sửa món.',
-                ),
-              for (final step in recipe.steps)
+                const Card(
+                  child: Padding(
+                    padding: EdgeInsets.all(16),
+                    child: Text(
+                      'Chưa có dữ liệu cách nấu. Hãy kiểm tra đồng bộ hoặc bổ sung trong phần sửa món.',
+                    ),
+                  ),
+                )
+              else
                 Card(
-                  margin: const EdgeInsets.only(bottom: 8),
-                  child: ListTile(
-                    leading: CircleAvatar(child: Text('${step.stepNumber}')),
-                    title: Text(step.instruction),
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      children: [
+                        for (var i = 0; i < recipe.steps.length; i++) ...[
+                          if (i > 0) const SizedBox(height: 14),
+                          _StepRow(step: recipe.steps[i]),
+                        ],
+                      ],
+                    ),
                   ),
                 ),
             ],
@@ -201,6 +274,173 @@ class RecipeDetailPage extends ConsumerWidget {
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text(err.message)));
       },
+    );
+  }
+}
+
+class _DetailMetaBadge extends StatelessWidget {
+  const _DetailMetaBadge({
+    required this.icon,
+    required this.label,
+    this.backgroundColor,
+    this.foregroundColor,
+  });
+
+  final IconData icon;
+  final String label;
+  final Color? backgroundColor;
+  final Color? foregroundColor;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+    final bg = backgroundColor ?? colorScheme.surfaceContainerLow;
+    final fg = foregroundColor ?? colorScheme.onSurface;
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(10),
+        border: backgroundColor == null
+            ? Border.all(
+                color: colorScheme.outlineVariant.withValues(alpha: 0.7),
+              )
+            : null,
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            icon,
+            size: 15,
+            color: foregroundColor ?? colorScheme.onSurfaceVariant,
+          ),
+          const SizedBox(width: 5),
+          Text(
+            label,
+            style: textTheme.labelMedium?.copyWith(
+              color: fg,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _IngredientRow extends StatelessWidget {
+  const _IngredientRow({required this.item});
+
+  final RecipeIngredient item;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+    final needsAttention =
+        !item.isOptional && !item.isQuantifiedAndStandardized;
+    final qtyText =
+        item.quantity?.formatDisplay() ?? (item.note ?? 'Chưa có định lượng');
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 11),
+      child: Row(
+        children: [
+          Container(
+            width: 7,
+            height: 7,
+            decoration: BoxDecoration(
+              color: needsAttention
+                  ? colorScheme.error
+                  : colorScheme.onSurfaceVariant,
+              shape: BoxShape.circle,
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  item.displayName,
+                  style: textTheme.bodyMedium?.copyWith(
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+                if (item.isOptional)
+                  Text(
+                    'Tùy chọn',
+                    style: textTheme.bodySmall?.copyWith(
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+                  )
+                else if (needsAttention)
+                  Text(
+                    'Chưa đủ định lượng chuẩn',
+                    style: textTheme.bodySmall?.copyWith(
+                      color: colorScheme.error,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 12),
+          Text(
+            qtyText,
+            style: textTheme.bodyMedium?.copyWith(
+              fontWeight: FontWeight.w700,
+              color: needsAttention ? colorScheme.error : colorScheme.onSurface,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _StepRow extends StatelessWidget {
+  const _StepRow({required this.step});
+
+  final RecipeStep step;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Container(
+          width: 26,
+          height: 26,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: colorScheme.primaryContainer,
+            shape: BoxShape.circle,
+          ),
+          child: Text(
+            '${step.stepNumber}',
+            style: textTheme.labelMedium?.copyWith(
+              color: colorScheme.onPrimaryContainer,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: Text(
+              step.instruction,
+              style: textTheme.bodyMedium?.copyWith(height: 1.45),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

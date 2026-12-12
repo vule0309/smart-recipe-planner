@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/time/local_date.dart';
-import '../../recipes/data/drift_recipe_repository.dart';
 import '../../recipes/domain/recipe.dart';
+import '../../recipes/presentation/recipe_controller.dart';
 import '../../sync/presentation/sync_controller.dart';
 import '../../sync/presentation/sync_resolution_sheet.dart';
 import '../domain/meal_entry.dart';
@@ -792,7 +792,7 @@ class _MealSlotSection extends ConsumerWidget {
   }
 
   Future<void> _pickRecipeAndAdd(BuildContext context, WidgetRef ref) async {
-    final recipes = await ref.read(recipeRepositoryProvider).listRecipes();
+    final recipes = await ref.read(recipeControllerProvider).listRecipes();
     if (!context.mounted) return;
     if (recipes.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -830,7 +830,7 @@ class _MealSlotSection extends ConsumerWidget {
     WidgetRef ref,
     MealEntry entry,
   ) async {
-    final recipes = await ref.read(recipeRepositoryProvider).listRecipes();
+    final recipes = await ref.read(recipeControllerProvider).listRecipes();
     if (!context.mounted || recipes.isEmpty) return;
 
     final selection = await _showRecipePickerDialog(

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../core/ownership/owner_context_notifier.dart';
 import '../../pantry/data/drift_pantry_repository.dart';
@@ -42,6 +43,47 @@ class ExpiryNotificationState {
   }
 }
 
+/// Persists whether phone expiry notifications are enabled by the user.
+class ExpiryNotificationsEnabledNotifier extends Notifier<bool> {
+  static const bool defaultEnabled = true;
+  static const String _prefsKey = 'pantry_expiry_notifications_enabled';
+  bool _hasUserToggled = false;
+
+  @override
+  bool build() {
+    _loadSavedEnabled();
+    return defaultEnabled;
+  }
+
+  Future<void> _loadSavedEnabled() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final saved = prefs.getBool(_prefsKey);
+      if (saved != null && !_hasUserToggled) {
+        state = saved;
+      }
+    } catch (_) {
+      // Ignore preference read errors in environments without platform channels.
+    }
+  }
+
+  Future<void> setEnabled(bool enabled) async {
+    _hasUserToggled = true;
+    state = enabled;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_prefsKey, enabled);
+    } catch (_) {
+      // Ignore preference write errors in environments without platform channels.
+    }
+  }
+}
+
+final expiryNotificationsEnabledProvider =
+    NotifierProvider<ExpiryNotificationsEnabledNotifier, bool>(
+      ExpiryNotificationsEnabledNotifier.new,
+    );
+
 /// Automatically synchronizes OS expiry notifications whenever pantry lots,
 /// warning window days, or the active owner changes.
 class ExpiryNotificationController extends Notifier<ExpiryNotificationState> {
@@ -67,6 +109,7 @@ class ExpiryNotificationController extends Notifier<ExpiryNotificationState> {
 
     final owner = ref.watch(ownerContextProvider);
     final warningDays = ref.watch(expiryWarningDaysProvider);
+    final notificationsEnabled = ref.watch(expiryNotificationsEnabledProvider);
 
     if (owner == null) {
       unawaited(_disposeSubscriptions());
@@ -95,6 +138,11 @@ class ExpiryNotificationController extends Notifier<ExpiryNotificationState> {
       _latestIngredients = null;
       _latestLots = null;
       _startWatchingPantry(owner.ownerId);
+    } else if (!notificationsEnabled) {
+      _queueCancellation();
+      return (stateOrNull ?? const ExpiryNotificationState()).copyWith(
+        scheduledCount: 0,
+      );
     } else if (_latestIngredients != null && _latestLots != null) {
       final count = _replanAndSync(warningDays: warningDays);
       return (stateOrNull ?? const ExpiryNotificationState()).copyWith(
@@ -127,6 +175,11 @@ class ExpiryNotificationController extends Notifier<ExpiryNotificationState> {
 
   void _tryScheduleFromLatest() {
     if (_latestIngredients == null || _latestLots == null) return;
+    if (!ref.read(expiryNotificationsEnabledProvider)) {
+      _queueCancellation();
+      state = state.copyWith(scheduledCount: 0);
+      return;
+    }
     final warningDays = ref.read(expiryWarningDaysProvider);
     final count = _replanAndSync(warningDays: warningDays);
     state = state.copyWith(scheduledCount: count);
@@ -177,6 +230,7 @@ class ExpiryNotificationController extends Notifier<ExpiryNotificationState> {
       isCheckingPermission: false,
     );
     if (status == NotificationPermissionStatus.granted &&
+        ref.read(expiryNotificationsEnabledProvider) &&
         _latestIngredients != null &&
         _latestLots != null) {
       final count = _replanAndSync(
@@ -185,6 +239,35 @@ class ExpiryNotificationController extends Notifier<ExpiryNotificationState> {
       state = state.copyWith(scheduledCount: count);
     }
     return status;
+  }
+
+  /// Enables or disables phone expiry notifications. When enabling while OS
+  /// permission is denied, requests OS permission first.
+  Future<NotificationPermissionStatus> setPhoneNotificationsEnabled(
+    bool enabled,
+  ) async {
+    if (!enabled) {
+      await ref
+          .read(expiryNotificationsEnabledProvider.notifier)
+          .setEnabled(false);
+      return state.permissionStatus;
+    }
+
+    if (state.permissionStatus == NotificationPermissionStatus.denied) {
+      final status = await requestPermission();
+      if (!ref.mounted) return status;
+      if (status != NotificationPermissionStatus.granted) {
+        await ref
+            .read(expiryNotificationsEnabledProvider.notifier)
+            .setEnabled(false);
+        return status;
+      }
+    }
+
+    await ref
+        .read(expiryNotificationsEnabledProvider.notifier)
+        .setEnabled(true);
+    return state.permissionStatus;
   }
 
   void _queueSchedule(List<ScheduledExpiryNotification> planned) {

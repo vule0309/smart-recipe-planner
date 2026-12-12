@@ -149,6 +149,7 @@ void main() {
         name: 'Thịt kho',
         baseServings: 3,
         isFavorite: true,
+        source: RecipeSource.ai,
         ingredients: [
           RecipeIngredientDraft(
             ingredientId: pork.id,
@@ -174,6 +175,9 @@ void main() {
     expect(find.text('Trứng chiên'), findsOneWidget);
     expect(find.text('Thịt kho'), findsOneWidget);
     expect(find.text('Yêu thích (1)'), findsOneWidget);
+    expect(find.text('Tất cả (2)'), findsOneWidget);
+    expect(find.text('Gợi ý AI (1)'), findsOneWidget);
+    expect(find.text('Tự thêm (1)'), findsOneWidget);
 
     // Search by recipe name.
     await tester.enterText(find.byType(TextField), 'Trứng');
@@ -196,6 +200,14 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Thịt kho'), findsOneWidget);
     expect(find.text('Trứng chiên'), findsNothing);
+
+    // Clear favorite filter and filter by source chip.
+    await tester.tap(find.text('Yêu thích (1)'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Tự thêm (1)'));
+    await tester.pumpAndSettle();
+    expect(find.text('Trứng chiên'), findsOneWidget);
+    expect(find.text('Thịt kho'), findsNothing);
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(Duration.zero);

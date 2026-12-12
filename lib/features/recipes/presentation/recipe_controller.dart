@@ -81,6 +81,8 @@ class RecipeController {
 
   final RecipeRepository _repository;
 
+  Future<List<Recipe>> listRecipes() => _repository.listRecipes();
+
   Future<Result<Recipe>> createRecipe(RecipeDraft draft) async {
     try {
       final created = await _repository.createRecipe(draft);

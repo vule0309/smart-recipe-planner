@@ -186,7 +186,8 @@ void main() {
         find.byKey(const ValueKey('ai_streaming_preview_card')),
         findsOneWidget,
       );
-      expect(find.textContaining('{"name":"Đậu phụ '), findsOneWidget);
+      expect(find.textContaining('Đậu phụ '), findsOneWidget);
+      expect(find.textContaining('{"name"'), findsNothing);
 
       gateway.activeController!.add(AiStreamResultEvent(dish: _sampleDish()));
       gateway.activeController!.add(const AiStreamDoneEvent(model: 'gemini'));
@@ -254,5 +255,18 @@ void main() {
     expect(gateway.cancelled, isTrue);
     expect(find.text('Đã hủy yêu cầu gợi ý AI.'), findsOneWidget);
     expect(find.byKey(const ValueKey('ai_retry_button')), findsOneWidget);
+
+    // Collapsible request summary card allows reopening form to edit parameters.
+    expect(
+      find.byKey(const ValueKey('ai_collapsed_summary_card')),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Chỉnh sửa'));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('ai_collapsed_summary_card')),
+      findsNothing,
+    );
+    expect(find.byKey(const ValueKey('ai_dietary_field')), findsOneWidget);
   });
 }

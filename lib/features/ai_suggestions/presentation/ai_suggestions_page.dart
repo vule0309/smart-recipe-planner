@@ -4,12 +4,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/quantity/exact_quantity.dart';
 import '../../../core/quantity/measurement_unit.dart';
+import '../../../core/time/local_date.dart';
 import '../../../core/widgets/searchable_picker_field.dart';
 import '../../pantry/domain/ingredient.dart';
 import '../../pantry/domain/pantry_summary.dart';
 import '../../pantry/presentation/pantry_controller.dart';
 import '../../recipes/presentation/recipe_detail_page.dart';
 import '../domain/ai_dish_pantry_reconciler.dart';
+import '../domain/ai_streaming_preview_parser.dart';
 import '../domain/ai_suggestion_contract.dart';
 import 'ai_suggestions_controller.dart';
 
@@ -40,6 +42,7 @@ class _AiSuggestionsPageState extends ConsumerState<AiSuggestionsPage> {
   final Set<String> _selectedIngredientIds = <String>{};
   int _servings = 2;
   int _maxMinutes = 20;
+  bool _isFormCollapsed = false;
 
   late final TextEditingController _minutesController;
   late final TextEditingController _dietaryController;
@@ -121,19 +124,48 @@ class _AiSuggestionsPageState extends ConsumerState<AiSuggestionsPage> {
           : _noteController.text.trim(),
     );
 
+    setState(() => _isFormCollapsed = true);
     ref
         .read(aiSuggestionsControllerProvider.notifier)
         .generateSuggestion(request);
   }
 
+  String _buildRequestSummaryText() {
+    final parsedMinutes = int.tryParse(_minutesController.text.trim());
+    final effectiveMinutes = parsedMinutes ?? _maxMinutes;
+    final parts = <String>[
+      '${_selectedIngredientIds.length} nguyên liệu',
+      '$_servings người',
+      '≤ $effectiveMinutes phút',
+    ];
+    final dietary = _dietaryController.text.trim();
+    if (dietary.isNotEmpty) {
+      parts.add(dietary);
+    }
+    if (_excludedItems.isNotEmpty) {
+      parts.add('tránh ${_excludedItems.length} món');
+    }
+    return parts.join(' · ');
+  }
+
   @override
   Widget build(BuildContext context) {
     final summariesAsync = ref.watch(pantrySummariesProvider);
+    final warningDays = ref.watch(expiryWarningDaysProvider);
     final aiState = ref.watch(aiSuggestionsControllerProvider);
+    final today = LocalDate.today();
+
     final availableSummaries =
         (summariesAsync.value ?? const <IngredientPantrySummary>[])
             .where((s) => s.totalQuantity.millis > 0)
             .toList(growable: false);
+    final expiringSoonIds = availableSummaries
+        .where((s) => s.hasExpiringSoonOn(today, warningDays: warningDays))
+        .map((s) => s.ingredient.id)
+        .toSet();
+
+    final showCollapsedForm =
+        _isFormCollapsed && aiState.status != AiSuggestionStatus.idle;
 
     return Scaffold(
       appBar: AppBar(
@@ -141,8 +173,9 @@ class _AiSuggestionsPageState extends ConsumerState<AiSuggestionsPage> {
         actions: [
           if (aiState.status != AiSuggestionStatus.idle && !aiState.isBusy)
             IconButton(
-              tooltip: 'Xóa kết quả',
+              tooltip: 'Làm mới gợi ý',
               onPressed: () {
+                setState(() => _isFormCollapsed = false);
                 ref.read(aiSuggestionsControllerProvider.notifier).reset();
               },
               icon: const Icon(Icons.refresh),
@@ -150,78 +183,92 @@ class _AiSuggestionsPageState extends ConsumerState<AiSuggestionsPage> {
         ],
       ),
       body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _PantrySelectionCard(
-              summariesAsync: summariesAsync,
-              availableSummaries: availableSummaries,
-              selectedIds: _selectedIngredientIds,
-              enabled: !aiState.isBusy,
-              onToggle: (id) {
-                setState(() {
-                  if (!_selectedIngredientIds.remove(id)) {
-                    _selectedIngredientIds.add(id);
-                  }
-                });
-              },
-              onSelectAll: () {
-                setState(() {
-                  _selectedIngredientIds
-                    ..clear()
-                    ..addAll(availableSummaries.map((s) => s.ingredient.id));
-                });
-              },
-              onClearAll: () {
-                setState(() {
-                  _selectedIngredientIds.clear();
-                });
-              },
-            ),
-            const SizedBox(height: 12),
-            _RequestOptionsCard(
-              servings: _servings,
-              maxMinutes: _maxMinutes,
-              quickMinutes: _quickMinutes,
-              quickPreferences: _quickPreferences,
-              quickExclusions: _quickExclusions,
-              minutesController: _minutesController,
-              dietaryController: _dietaryController,
-              excludedInputController: _excludedInputController,
-              noteController: _noteController,
-              excludedItems: _excludedItems,
-              enabled: !aiState.isBusy,
-              onServingsChanged: (value) => setState(() => _servings = value),
-              onMinutesSelected: (minutes) {
-                setState(() {
-                  _maxMinutes = minutes;
-                  _minutesController.text = '$minutes';
-                });
-              },
-              onPreferenceTap: (pref) {
-                setState(() {
-                  if (_dietaryController.text.trim().toLowerCase() ==
-                      pref.toLowerCase()) {
-                    _dietaryController.clear();
-                  } else {
-                    _dietaryController.text = pref;
-                  }
-                });
-              },
-              onAddExclusion: _addExclusionFromInput,
-              onQuickExclusionTap: (item) {
-                setState(() {
-                  _addExclusionValue(item);
-                });
-              },
-              onRemoveExclusion: (item) {
-                setState(() {
-                  _excludedItems.remove(item);
-                });
-              },
-            ),
-            const SizedBox(height: 16),
+            if (showCollapsedForm)
+              _CollapsedRequestSummaryCard(
+                summaryText: _buildRequestSummaryText(),
+                enabled: !aiState.isBusy,
+                onExpand: () => setState(() => _isFormCollapsed = false),
+              )
+            else ...[
+              _PantrySelectionCard(
+                summariesAsync: summariesAsync,
+                availableSummaries: availableSummaries,
+                expiringSoonIds: expiringSoonIds,
+                selectedIds: _selectedIngredientIds,
+                enabled: !aiState.isBusy,
+                onToggle: (id) {
+                  setState(() {
+                    if (!_selectedIngredientIds.remove(id)) {
+                      _selectedIngredientIds.add(id);
+                    }
+                  });
+                },
+                onSelectExpiringSoon: () {
+                  setState(() {
+                    _selectedIngredientIds.addAll(expiringSoonIds);
+                  });
+                },
+                onSelectAll: () {
+                  setState(() {
+                    _selectedIngredientIds
+                      ..clear()
+                      ..addAll(availableSummaries.map((s) => s.ingredient.id));
+                  });
+                },
+                onClearAll: () {
+                  setState(() {
+                    _selectedIngredientIds.clear();
+                  });
+                },
+              ),
+              const SizedBox(height: 12),
+              _RequestOptionsCard(
+                servings: _servings,
+                maxMinutes: _maxMinutes,
+                quickMinutes: _quickMinutes,
+                quickPreferences: _quickPreferences,
+                quickExclusions: _quickExclusions,
+                minutesController: _minutesController,
+                dietaryController: _dietaryController,
+                excludedInputController: _excludedInputController,
+                noteController: _noteController,
+                excludedItems: _excludedItems,
+                enabled: !aiState.isBusy,
+                onServingsChanged: (value) => setState(() => _servings = value),
+                onMinutesSelected: (minutes) {
+                  setState(() {
+                    _maxMinutes = minutes;
+                    _minutesController.text = '$minutes';
+                  });
+                },
+                onPreferenceTap: (pref) {
+                  setState(() {
+                    if (_dietaryController.text.trim().toLowerCase() ==
+                        pref.toLowerCase()) {
+                      _dietaryController.clear();
+                    } else {
+                      _dietaryController.text = pref;
+                    }
+                  });
+                },
+                onAddExclusion: _addExclusionFromInput,
+                onQuickExclusionTap: (item) {
+                  setState(() {
+                    _addExclusionValue(item);
+                  });
+                },
+                onRemoveExclusion: (item) {
+                  setState(() {
+                    _excludedItems.remove(item);
+                  });
+                },
+              ),
+            ],
+            const SizedBox(height: 14),
             Row(
               children: [
                 Expanded(
@@ -230,14 +277,24 @@ class _AiSuggestionsPageState extends ConsumerState<AiSuggestionsPage> {
                     onPressed: aiState.isBusy
                         ? null
                         : () => _submit(availableSummaries),
-                    icon: const Icon(Icons.auto_awesome),
+                    icon: aiState.isBusy
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.restaurant_menu_rounded),
                     label: Text(
-                      aiState.isBusy ? 'Đang gợi ý...' : 'Gợi ý món ăn',
+                      aiState.isBusy
+                          ? 'Đang gợi ý...'
+                          : (aiState.status == AiSuggestionStatus.completed
+                                ? 'Gợi ý món khác'
+                                : 'Gợi ý món ăn'),
                     ),
                   ),
                 ),
                 if (aiState.isBusy) ...[
-                  const SizedBox(width: 12),
+                  const SizedBox(width: 10),
                   OutlinedButton.icon(
                     key: const ValueKey('ai_cancel_button'),
                     onPressed: () {
@@ -265,28 +322,134 @@ class _AiSuggestionsPageState extends ConsumerState<AiSuggestionsPage> {
   }
 }
 
-class _PantrySelectionCard extends StatelessWidget {
+class _CollapsedRequestSummaryCard extends StatelessWidget {
+  const _CollapsedRequestSummaryCard({
+    required this.summaryText,
+    required this.enabled,
+    required this.onExpand,
+  });
+
+  final String summaryText;
+  final bool enabled;
+  final VoidCallback onExpand;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+
+    return Card(
+      key: const ValueKey('ai_collapsed_summary_card'),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: enabled ? onExpand : null,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          child: Row(
+            children: [
+              Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  color: colorScheme.primaryContainer,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Icon(
+                  Icons.tune_rounded,
+                  size: 18,
+                  color: colorScheme.onPrimaryContainer,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Yêu cầu hiện tại',
+                      style: textTheme.labelMedium?.copyWith(
+                        color: colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      summaryText,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: textTheme.bodyMedium?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              TextButton(
+                onPressed: enabled ? onExpand : null,
+                child: const Text('Chỉnh sửa'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _PantrySelectionCard extends StatefulWidget {
   const _PantrySelectionCard({
     required this.summariesAsync,
     required this.availableSummaries,
+    required this.expiringSoonIds,
     required this.selectedIds,
     required this.enabled,
     required this.onToggle,
+    required this.onSelectExpiringSoon,
     required this.onSelectAll,
     required this.onClearAll,
   });
 
   final AsyncValue<List<IngredientPantrySummary>> summariesAsync;
   final List<IngredientPantrySummary> availableSummaries;
+  final Set<String> expiringSoonIds;
   final Set<String> selectedIds;
   final bool enabled;
   final ValueChanged<String> onToggle;
+  final VoidCallback onSelectExpiringSoon;
   final VoidCallback onSelectAll;
   final VoidCallback onClearAll;
 
   @override
+  State<_PantrySelectionCard> createState() => _PantrySelectionCardState();
+}
+
+class _PantrySelectionCardState extends State<_PantrySelectionCard> {
+  static const int _initialVisibleLimit = 10;
+  bool _showAll = false;
+  String _filterQuery = '';
+
+  @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final available = widget.availableSummaries;
+    final normalizedQuery = _filterQuery.trim().toLowerCase();
+    final filtered = normalizedQuery.isEmpty
+        ? available
+        : available
+              .where(
+                (s) =>
+                    s.ingredient.name.toLowerCase().contains(normalizedQuery),
+              )
+              .toList(growable: false);
+
+    final shouldTruncate =
+        !_showAll &&
+        normalizedQuery.isEmpty &&
+        filtered.length > _initialVisibleLimit;
+    final visibleList = shouldTruncate
+        ? filtered.take(_initialVisibleLimit).toList(growable: false)
+        : filtered;
 
     return Card(
       child: Padding(
@@ -296,63 +459,130 @@ class _PantrySelectionCard extends StatelessWidget {
           children: [
             Row(
               children: [
+                Icon(
+                  Icons.kitchen_outlined,
+                  size: 20,
+                  color: colorScheme.primary,
+                ),
+                const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    'Nguyên liệu từ kho (${selectedIds.length}/${availableSummaries.length})',
-                    style: theme.textTheme.titleMedium,
+                    'Nguyên liệu từ kho (${widget.selectedIds.length}/${available.length})',
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ),
-                if (availableSummaries.isNotEmpty) ...[
-                  TextButton(
-                    onPressed: enabled ? onSelectAll : null,
-                    child: const Text('Chọn hết'),
-                  ),
-                  if (selectedIds.isNotEmpty)
-                    TextButton(
-                      onPressed: enabled ? onClearAll : null,
-                      child: const Text('Bỏ chọn'),
-                    ),
-                ],
               ],
             ),
-            const SizedBox(height: 8),
-            summariesAsync.when(
+            if (available.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                children: [
+                  if (widget.expiringSoonIds.isNotEmpty)
+                    ActionChip(
+                      avatar: Icon(
+                        Icons.schedule_rounded,
+                        size: 16,
+                        color: colorScheme.tertiary,
+                      ),
+                      label: Text(
+                        'Ưu tiên sắp hết hạn (${widget.expiringSoonIds.length})',
+                      ),
+                      onPressed: widget.enabled
+                          ? widget.onSelectExpiringSoon
+                          : null,
+                    ),
+                  ActionChip(
+                    label: const Text('Chọn hết'),
+                    onPressed: widget.enabled ? widget.onSelectAll : null,
+                  ),
+                  if (widget.selectedIds.isNotEmpty)
+                    ActionChip(
+                      label: const Text('Bỏ chọn'),
+                      onPressed: widget.enabled ? widget.onClearAll : null,
+                    ),
+                ],
+              ),
+            ],
+            if (available.length > 6) ...[
+              const SizedBox(height: 10),
+              TextField(
+                enabled: widget.enabled,
+                onChanged: (value) => setState(() => _filterQuery = value),
+                decoration: const InputDecoration(
+                  hintText: 'Lọc nhanh nguyên liệu trong kho...',
+                  prefixIcon: Icon(Icons.search, size: 20),
+                  isDense: true,
+                ),
+              ),
+            ],
+            const SizedBox(height: 10),
+            widget.summariesAsync.when(
               loading: () => const Padding(
                 padding: EdgeInsets.symmetric(vertical: 12),
                 child: LinearProgressIndicator(),
               ),
               error: (err, _) => Text(
                 'Không đọc được danh sách kho: $err',
-                style: TextStyle(color: theme.colorScheme.error),
+                style: TextStyle(color: colorScheme.error),
               ),
               data: (_) {
-                if (availableSummaries.isEmpty) {
+                if (available.isEmpty) {
                   return Text(
                     'Kho chưa có nguyên liệu còn tồn. Bạn vẫn có thể nhập yêu cầu món ăn bên dưới.',
                     style: theme.textTheme.bodyMedium?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
+                      color: colorScheme.onSurfaceVariant,
                     ),
                   );
                 }
-                return Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: availableSummaries
-                      .map((summary) {
-                        final isSelected = selectedIds.contains(
-                          summary.ingredient.id,
-                        );
-                        return FilterChip(
-                          label: Text(
-                            '${summary.ingredient.name} (${summary.totalQuantity.formatDisplay()})',
-                          ),
-                          selected: isSelected,
-                          onSelected: enabled
-                              ? (_) => onToggle(summary.ingredient.id)
-                              : null,
-                        );
-                      })
-                      .toList(growable: false),
+                if (visibleList.isEmpty) {
+                  return Text(
+                    'Không tìm thấy nguyên liệu phù hợp.',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+                  );
+                }
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: visibleList
+                          .map((summary) {
+                            final isSelected = widget.selectedIds.contains(
+                              summary.ingredient.id,
+                            );
+                            return FilterChip(
+                              label: Text(
+                                '${summary.ingredient.name} (${summary.totalQuantity.formatDisplay()})',
+                              ),
+                              selected: isSelected,
+                              onSelected: widget.enabled
+                                  ? (_) =>
+                                        widget.onToggle(summary.ingredient.id)
+                                  : null,
+                            );
+                          })
+                          .toList(growable: false),
+                    ),
+                    if (filtered.length > _initialVisibleLimit &&
+                        normalizedQuery.isEmpty) ...[
+                      const SizedBox(height: 6),
+                      TextButton(
+                        onPressed: () => setState(() => _showAll = !_showAll),
+                        child: Text(
+                          _showAll
+                              ? 'Thu gọn danh sách'
+                              : 'Xem thêm ${filtered.length - _initialVisibleLimit} nguyên liệu',
+                        ),
+                      ),
+                    ],
+                  ],
                 );
               },
             ),
@@ -405,6 +635,8 @@ class _RequestOptionsCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final currentDietary = dietaryController.text.trim().toLowerCase();
 
     return Card(
       child: Padding(
@@ -412,54 +644,95 @@ class _RequestOptionsCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Tùy chọn món ăn', style: theme.textTheme.titleMedium),
-            const SizedBox(height: 12),
             Row(
               children: [
-                const Expanded(child: Text('Số người ăn (khẩu phần)')),
-                IconButton(
-                  tooltip: 'Giảm khẩu phần',
-                  onPressed: enabled && servings > 1
-                      ? () => onServingsChanged(servings - 1)
-                      : null,
-                  icon: const Icon(Icons.remove_circle_outline),
-                ),
+                Icon(Icons.tune_rounded, size: 20, color: colorScheme.primary),
+                const SizedBox(width: 8),
                 Text(
-                  '$servings',
-                  key: const ValueKey('ai_servings_value'),
-                  style: theme.textTheme.titleMedium,
-                ),
-                IconButton(
-                  tooltip: 'Tăng khẩu phần',
-                  onPressed: enabled && servings < 20
-                      ? () => onServingsChanged(servings + 1)
-                      : null,
-                  icon: const Icon(Icons.add_circle_outline),
+                  'Tùy chọn món ăn',
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ],
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                const Expanded(
+                  child: Text(
+                    'Số người ăn (khẩu phần)',
+                    style: TextStyle(fontWeight: FontWeight.w500),
+                  ),
+                ),
+                Container(
+                  decoration: BoxDecoration(
+                    color: colorScheme.surfaceContainerLow,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: colorScheme.outlineVariant.withValues(alpha: 0.7),
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      IconButton(
+                        tooltip: 'Giảm khẩu phần',
+                        onPressed: enabled && servings > 1
+                            ? () => onServingsChanged(servings - 1)
+                            : null,
+                        icon: const Icon(Icons.remove, size: 18),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 6),
+                        child: Text(
+                          '$servings',
+                          key: const ValueKey('ai_servings_value'),
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Tăng khẩu phần',
+                        onPressed: enabled && servings < 20
+                            ? () => onServingsChanged(servings + 1)
+                            : null,
+                        icon: const Icon(Icons.add, size: 18),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
             Text(
-              'Thời gian nấu tối đa (phút)',
-              style: theme.textTheme.bodyLarge,
+              'Thời gian nấu tối đa',
+              style: theme.textTheme.bodyMedium?.copyWith(
+                fontWeight: FontWeight.w500,
+              ),
             ),
             const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: quickMinutes
-                  .map((minutes) {
-                    return ChoiceChip(
-                      label: Text('$minutes phút'),
-                      selected: minutesController.text.trim() == '$minutes',
-                      onSelected: enabled
-                          ? (_) => onMinutesSelected(minutes)
-                          : null,
-                    );
-                  })
-                  .toList(growable: false),
+            SizedBox(
+              height: 40,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                itemCount: quickMinutes.length,
+                separatorBuilder: (_, _) => const SizedBox(width: 8),
+                itemBuilder: (context, index) {
+                  final minutes = quickMinutes[index];
+                  return ChoiceChip(
+                    label: Text('$minutes phút'),
+                    showCheckmark: false,
+                    selected: minutesController.text.trim() == '$minutes',
+                    onSelected: enabled
+                        ? (_) => onMinutesSelected(minutes)
+                        : null,
+                  );
+                },
+              ),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 10),
             TextField(
               key: const ValueKey('ai_minutes_field'),
               controller: minutesController,
@@ -468,7 +741,7 @@ class _RequestOptionsCard extends StatelessWidget {
               inputFormatters: [FilteringTextInputFormatter.digitsOnly],
               decoration: const InputDecoration(
                 labelText: 'Hoặc nhập số phút (1 - 480)',
-                border: OutlineInputBorder(),
+                suffixText: 'phút',
                 isDense: true,
               ),
             ),
@@ -480,23 +753,37 @@ class _RequestOptionsCard extends StatelessWidget {
               decoration: const InputDecoration(
                 labelText: 'Sở thích / yêu cầu ăn uống',
                 hintText: 'VD: Món chay, ít dầu mỡ, món nước...',
-                border: OutlineInputBorder(),
               ),
             ),
             const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: quickPreferences
-                  .map((pref) {
-                    return ActionChip(
-                      label: Text(pref),
-                      onPressed: enabled ? () => onPreferenceTap(pref) : null,
-                    );
-                  })
-                  .toList(growable: false),
+            SizedBox(
+              height: 40,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                itemCount: quickPreferences.length,
+                separatorBuilder: (_, _) => const SizedBox(width: 8),
+                itemBuilder: (context, index) {
+                  final pref = quickPreferences[index];
+                  return ChoiceChip(
+                    label: Text(pref),
+                    showCheckmark: false,
+                    selected: currentDietary == pref.toLowerCase(),
+                    onSelected: enabled ? (_) => onPreferenceTap(pref) : null,
+                  );
+                },
+              ),
             ),
-            const SizedBox(height: 16),
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 14),
+              child: Divider(height: 1),
+            ),
+            Text(
+              'Hạn chế & ghi chú',
+              style: theme.textTheme.labelLarge?.copyWith(
+                color: colorScheme.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 10),
             Row(
               children: [
                 Expanded(
@@ -509,7 +796,7 @@ class _RequestOptionsCard extends StatelessWidget {
                     decoration: const InputDecoration(
                       labelText: 'Nguyên liệu / món cần tránh',
                       hintText: 'VD: thịt, cá, hải sản...',
-                      border: OutlineInputBorder(),
+                      isDense: true,
                     ),
                   ),
                 ),
@@ -549,7 +836,7 @@ class _RequestOptionsCard extends StatelessWidget {
                     ),
               ],
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 12),
             TextField(
               key: const ValueKey('ai_note_field'),
               controller: noteController,
@@ -558,7 +845,7 @@ class _RequestOptionsCard extends StatelessWidget {
                 labelText: 'Ghi chú thêm (tùy chọn)',
                 hintText:
                     'VD: Ưu tiên dùng chảo chống dính, không cần lò nướng',
-                border: OutlineInputBorder(),
+                isDense: true,
               ),
             ),
           ],
@@ -577,22 +864,35 @@ class _AiResultSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
 
     switch (state.status) {
       case AiSuggestionStatus.idle:
         return Card(
           child: Padding(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.all(14),
             child: Row(
               children: [
-                Icon(
-                  Icons.auto_awesome_outlined,
-                  color: theme.colorScheme.primary,
+                Container(
+                  width: 36,
+                  height: 36,
+                  decoration: BoxDecoration(
+                    color: colorScheme.primaryContainer,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Icon(
+                    Icons.soup_kitchen_outlined,
+                    size: 20,
+                    color: colorScheme.onPrimaryContainer,
+                  ),
                 ),
                 const SizedBox(width: 12),
-                const Expanded(
+                Expanded(
                   child: Text(
-                    'Chọn nguyên liệu kho hoặc nhập yêu cầu ăn uống rồi bấm "Gợi ý món ăn" để nhận công thức trực tiếp.',
+                    'Chọn nguyên liệu kho hoặc nhập yêu cầu ăn uống rồi bấm "Gợi ý món ăn" để nhận công thức chi tiết.',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colorScheme.onSurfaceVariant,
+                    ),
                   ),
                 ),
               ],
@@ -602,6 +902,9 @@ class _AiResultSection extends StatelessWidget {
 
       case AiSuggestionStatus.checkingNetwork:
       case AiSuggestionStatus.streaming:
+        final preview = state.streamedText.isNotEmpty
+            ? const AiStreamingPreviewParser().parse(state.streamedText)
+            : null;
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -611,38 +914,27 @@ class _AiResultSection extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    LinearProgressIndicator(value: state.progressValue),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(6),
+                      child: LinearProgressIndicator(
+                        value: state.progressValue,
+                        minHeight: 6,
+                      ),
+                    ),
                     const SizedBox(height: 12),
                     Text(
-                      state.progressMessage ?? 'Đang nhận gợi ý từ AI...',
-                      style: theme.textTheme.bodyMedium,
+                      state.progressMessage ?? 'Đang tìm công thức phù hợp...',
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        fontWeight: FontWeight.w500,
+                      ),
                     ),
                   ],
                 ),
               ),
             ),
-            if (state.streamedText.isNotEmpty) ...[
+            if (preview != null) ...[
               const SizedBox(height: 12),
-              Card(
-                key: const ValueKey('ai_streaming_preview_card'),
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Đang nhận nội dung từ AI...',
-                        style: theme.textTheme.titleSmall,
-                      ),
-                      const SizedBox(height: 8),
-                      SelectableText(
-                        state.streamedText,
-                        style: theme.textTheme.bodyMedium,
-                      ),
-                    ],
-                  ),
-                ),
-              ),
+              _StreamingRecipePreviewCard(preview: preview),
             ],
           ],
         );
@@ -651,31 +943,25 @@ class _AiResultSection extends StatelessWidget {
         return Card(
           child: Padding(
             padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            child: Row(
               children: [
-                Row(
-                  children: [
-                    Icon(
-                      Icons.cancel_outlined,
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        state.progressMessage ?? 'Đã hủy yêu cầu gợi ý AI.',
-                        style: theme.textTheme.titleSmall,
-                      ),
-                    ),
-                  ],
+                Icon(
+                  Icons.cancel_outlined,
+                  color: colorScheme.onSurfaceVariant,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    state.progressMessage ?? 'Đã hủy yêu cầu gợi ý AI.',
+                    style: theme.textTheme.bodyMedium,
+                  ),
                 ),
                 if (state.canRetry) ...[
-                  const SizedBox(height: 12),
-                  OutlinedButton.icon(
+                  const SizedBox(width: 8),
+                  OutlinedButton(
                     key: const ValueKey('ai_retry_button'),
                     onPressed: onRetry,
-                    icon: const Icon(Icons.refresh),
-                    label: const Text('Thử lại'),
+                    child: const Text('Thử lại'),
                   ),
                 ],
               ],
@@ -686,7 +972,7 @@ class _AiResultSection extends StatelessWidget {
       case AiSuggestionStatus.error:
         final isOffline = state.errorCode == 'offline';
         return Card(
-          color: theme.colorScheme.errorContainer,
+          color: colorScheme.errorContainer,
           child: Padding(
             padding: const EdgeInsets.all(16),
             child: Column(
@@ -696,7 +982,7 @@ class _AiResultSection extends StatelessWidget {
                   children: [
                     Icon(
                       isOffline ? Icons.wifi_off : Icons.error_outline,
-                      color: theme.colorScheme.onErrorContainer,
+                      color: colorScheme.onErrorContainer,
                     ),
                     const SizedBox(width: 8),
                     Expanded(
@@ -705,7 +991,8 @@ class _AiResultSection extends StatelessWidget {
                             ? 'Không có kết nối mạng'
                             : 'Không thể tạo gợi ý',
                         style: theme.textTheme.titleSmall?.copyWith(
-                          color: theme.colorScheme.onErrorContainer,
+                          color: colorScheme.onErrorContainer,
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
                     ),
@@ -714,7 +1001,7 @@ class _AiResultSection extends StatelessWidget {
                 const SizedBox(height: 8),
                 Text(
                   state.errorMessage ?? 'Đã xảy ra lỗi không xác định.',
-                  style: TextStyle(color: theme.colorScheme.onErrorContainer),
+                  style: TextStyle(color: colorScheme.onErrorContainer),
                 ),
                 if (state.canRetry) ...[
                   const SizedBox(height: 12),
@@ -737,6 +1024,235 @@ class _AiResultSection extends StatelessWidget {
         }
         return _CompletedDishCard(dish: dish, state: state);
     }
+  }
+}
+
+class _StreamingRecipePreviewCard extends StatelessWidget {
+  const _StreamingRecipePreviewCard({required this.preview});
+
+  final AiStreamingDishPreview preview;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+
+    if (!preview.hasContent) {
+      return Card(
+        key: const ValueKey('ai_streaming_preview_card'),
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Icon(
+                    Icons.soup_kitchen_outlined,
+                    size: 20,
+                    color: colorScheme.primary,
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    'Đang lên ý tưởng món ăn phù hợp...',
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              _PlaceholderBar(widthFactor: 0.65, colorScheme: colorScheme),
+              const SizedBox(height: 8),
+              _PlaceholderBar(widthFactor: 0.9, colorScheme: colorScheme),
+              const SizedBox(height: 8),
+              _PlaceholderBar(widthFactor: 0.45, colorScheme: colorScheme),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return Card(
+      key: const ValueKey('ai_streaming_preview_card'),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: Text(
+                    preview.name ?? 'Đang gợi ý món ăn...',
+                    style: theme.textTheme.titleLarge?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 3,
+                  ),
+                  decoration: BoxDecoration(
+                    color: colorScheme.primaryContainer,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(
+                    'Đang soạn',
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: colorScheme.onPrimaryContainer,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            if (preview.summary != null) ...[
+              const SizedBox(height: 6),
+              Text(
+                preview.summary!,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+            if (preview.servings != null ||
+                preview.estimatedMinutes != null ||
+                preview.dietaryTags.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  if (preview.servings != null)
+                    _MetaBadge(
+                      icon: Icons.people_outline,
+                      label: '${preview.servings} khẩu phần',
+                    ),
+                  if (preview.estimatedMinutes != null)
+                    _MetaBadge(
+                      icon: Icons.schedule,
+                      label: '${preview.estimatedMinutes} phút',
+                    ),
+                  ...preview.dietaryTags.map((tag) => _MetaBadge(label: tag)),
+                ],
+              ),
+            ],
+            if (preview.ingredients.isNotEmpty) ...[
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 12),
+                child: Divider(height: 1),
+              ),
+              Text(
+                'Nguyên liệu',
+                style: theme.textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 8),
+              ...preview.ingredients.map(
+                (ing) => Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 6,
+                        height: 6,
+                        decoration: BoxDecoration(
+                          color: colorScheme.onSurfaceVariant,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          ing.formattedLine,
+                          style: theme.textTheme.bodyMedium,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+            if (preview.steps.isNotEmpty) ...[
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 12),
+                child: Divider(height: 1),
+              ),
+              Text(
+                'Các bước chế biến',
+                style: theme.textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 8),
+              ...preview.steps.asMap().entries.map(
+                (entry) => Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Container(
+                        width: 22,
+                        height: 22,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: colorScheme.primaryContainer,
+                          shape: BoxShape.circle,
+                        ),
+                        child: Text(
+                          '${entry.key + 1}',
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: colorScheme.onPrimaryContainer,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Padding(
+                          padding: const EdgeInsets.only(top: 2),
+                          child: Text(
+                            entry.value,
+                            style: theme.textTheme.bodyMedium,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _PlaceholderBar extends StatelessWidget {
+  const _PlaceholderBar({required this.widthFactor, required this.colorScheme});
+
+  final double widthFactor;
+  final ColorScheme colorScheme;
+
+  @override
+  Widget build(BuildContext context) {
+    return FractionallySizedBox(
+      widthFactor: widthFactor,
+      child: Container(
+        height: 12,
+        decoration: BoxDecoration(
+          color: colorScheme.surfaceContainerHigh,
+          borderRadius: BorderRadius.circular(6),
+        ),
+      ),
+    );
   }
 }
 
@@ -767,6 +1283,7 @@ class _CompletedDishCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
     final reconciliation = ref.watch(aiReconciliationProvider);
     final catalog =
         ref.watch(pantryIngredientsProvider).value ?? const <Ingredient>[];
@@ -780,48 +1297,63 @@ class _CompletedDishCard extends ConsumerWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(dish.name, style: theme.textTheme.headlineSmall),
+            Text(
+              dish.name,
+              style: theme.textTheme.headlineSmall?.copyWith(
+                fontWeight: FontWeight.w700,
+              ),
+            ),
             if (dish.summary != null && dish.summary!.isNotEmpty) ...[
               const SizedBox(height: 6),
-              Text(dish.summary!, style: theme.textTheme.bodyMedium),
+              Text(
+                dish.summary!,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: colorScheme.onSurfaceVariant,
+                ),
+              ),
             ],
-            const SizedBox(height: 10),
+            const SizedBox(height: 12),
             Wrap(
               spacing: 8,
               runSpacing: 8,
               children: [
-                Chip(
-                  avatar: const Icon(Icons.people_outline, size: 18),
-                  label: Text('${dish.servings} khẩu phần'),
+                _MetaBadge(
+                  icon: Icons.people_outline,
+                  label: '${dish.servings} khẩu phần',
                 ),
-                Chip(
-                  avatar: const Icon(Icons.schedule, size: 18),
-                  label: Text('${dish.estimatedMinutes} phút'),
+                _MetaBadge(
+                  icon: Icons.schedule,
+                  label: '${dish.estimatedMinutes} phút',
                 ),
-                ...dish.dietaryTags.map((tag) => Chip(label: Text(tag))),
+                ...dish.dietaryTags.map((tag) => _MetaBadge(label: tag)),
               ],
             ),
             if (state.excludedViolations.isNotEmpty) ...[
-              const SizedBox(height: 12),
+              const SizedBox(height: 14),
               Container(
                 width: double.infinity,
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: theme.colorScheme.errorContainer,
-                  borderRadius: BorderRadius.circular(8),
+                  color: colorScheme.errorContainer,
+                  borderRadius: BorderRadius.circular(12),
                 ),
                 child: Text(
                   'Món có thành phần cần tránh (${state.excludedViolations.join(', ')}). Hãy yêu cầu AI gợi ý món khác.',
-                  style: TextStyle(color: theme.colorScheme.onErrorContainer),
+                  style: TextStyle(color: colorScheme.onErrorContainer),
                 ),
               ),
             ],
-            const SizedBox(height: 16),
-            Text(
-              'Nguyên liệu (chuẩn hóa & định lượng)',
-              style: theme.textTheme.titleMedium,
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 16),
+              child: Divider(height: 1),
             ),
-            const SizedBox(height: 8),
+            Text(
+              'Nguyên liệu',
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: 10),
             ...items.asMap().entries.map((entry) {
               final index = entry.key;
               final item = entry.value;
@@ -830,129 +1362,252 @@ class _CompletedDishCard extends ConsumerWidget {
                   (item.rawUnit != null && item.rawUnit!.isNotEmpty
                       ? item.rawUnit!
                       : 'Chưa có định lượng');
-              final String statusNote;
-              final Color statusColor;
-              if (item.isOptional) {
-                statusNote = 'Gia vị / tùy chọn';
-                statusColor = theme.colorScheme.onSurfaceVariant;
-              } else if (!item.isValidForSave) {
-                statusNote = item.hasUnitConflict
-                    ? 'Xung đột đơn vị với kho (${item.matchedIngredient!.defaultUnit.labelVi})'
-                    : 'Cần bổ sung định lượng/đơn vị chuẩn để lưu';
-                statusColor = theme.colorScheme.error;
-              } else if (item.matchedIngredient != null) {
-                statusNote = 'Khớp danh mục: ${item.matchedIngredient!.name}';
-                statusColor = theme.colorScheme.primary;
+              final String? warningNote;
+              if (!item.isOptional && !item.isValidForSave) {
+                warningNote = item.hasUnitConflict
+                    ? 'Đơn vị chưa khớp với kho (${item.matchedIngredient!.defaultUnit.labelVi}), hãy chỉnh lại trước khi lưu'
+                    : 'Cần bổ sung định lượng hoặc đơn vị chuẩn trước khi lưu';
               } else {
-                statusNote = 'Sẽ tạo nguyên liệu mới trong danh mục';
-                statusColor = theme.colorScheme.secondary;
+                warningNote = null;
               }
+              final hasWarning = warningNote != null;
 
-              return ListTile(
-                dense: true,
-                contentPadding: EdgeInsets.zero,
-                title: Text('${item.displayName}: $qtyText'),
-                subtitle: Text(
-                  statusNote,
-                  style: TextStyle(color: statusColor),
-                ),
-                trailing: savedRecipe == null
-                    ? IconButton(
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 6,
+                      height: 6,
+                      decoration: BoxDecoration(
+                        color: hasWarning
+                            ? colorScheme.error
+                            : colorScheme.onSurfaceVariant,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            item.isOptional
+                                ? '${item.displayName}: $qtyText (tùy chọn)'
+                                : '${item.displayName}: $qtyText',
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                          if (hasWarning) ...[
+                            const SizedBox(height: 2),
+                            Text(
+                              warningNote,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: colorScheme.error,
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                    if (savedRecipe == null && hasWarning)
+                      IconButton(
                         key: ValueKey('ai_edit_ingredient_$index'),
                         tooltip: 'Chỉnh sửa nguyên liệu',
                         onPressed: () =>
                             _editIngredient(context, ref, index, item, catalog),
-                        icon: const Icon(Icons.edit_outlined),
-                      )
-                    : null,
+                        icon: Icon(
+                          Icons.edit_outlined,
+                          size: 18,
+                          color: colorScheme.error,
+                        ),
+                      ),
+                  ],
+                ),
               );
             }),
-            const SizedBox(height: 16),
-            Text('Đối chiếu kho hiện tại', style: theme.textTheme.titleMedium),
-            const SizedBox(height: 8),
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 12),
+              child: Divider(height: 1),
+            ),
+            Text(
+              'Đối chiếu kho hiện tại',
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: 10),
             if (reconciliation != null) ...[
-              if (reconciliation.availableItems.isNotEmpty) ...[
-                Text('Có sẵn đủ trong kho:', style: theme.textTheme.labelLarge),
-                const SizedBox(height: 4),
-                ...reconciliation.availableItems.map(
-                  (avail) => Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 2),
-                    child: Row(
-                      children: [
-                        Icon(
-                          Icons.check_circle_outline,
-                          color: theme.colorScheme.primary,
-                          size: 18,
+              if (reconciliation.availableItems.isNotEmpty)
+                Container(
+                  width: double.infinity,
+                  margin: const EdgeInsets.only(bottom: 10),
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: colorScheme.secondaryContainer.withValues(
+                      alpha: 0.55,
+                    ),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Có sẵn đủ trong kho',
+                        style: theme.textTheme.labelLarge?.copyWith(
+                          color: colorScheme.onSecondaryContainer,
+                          fontWeight: FontWeight.w700,
                         ),
-                        const SizedBox(width: 6),
-                        Expanded(
-                          child: Text(
-                            '${avail.displayName}: cần ${avail.requiredQuantity.formatDisplay()} (kho còn ${avail.availableQuantity.formatDisplay()})',
+                      ),
+                      const SizedBox(height: 6),
+                      ...reconciliation.availableItems.map(
+                        (avail) => Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 2),
+                          child: Row(
+                            children: [
+                              Icon(
+                                Icons.check_circle_outline,
+                                color: colorScheme.secondary,
+                                size: 18,
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  '${avail.displayName}: cần ${avail.requiredQuantity.formatDisplay()} (kho còn ${avail.availableQuantity.formatDisplay()})',
+                                  style: theme.textTheme.bodySmall,
+                                ),
+                              ),
+                            ],
                           ),
                         ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
                 ),
-                const SizedBox(height: 8),
-              ],
               if (!reconciliation.hasMissing &&
                   reconciliation.incompleteItems.isEmpty)
-                Row(
-                  children: [
-                    Icon(
-                      Icons.check_circle_outline,
-                      color: theme.colorScheme.primary,
-                      size: 20,
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: colorScheme.secondaryContainer.withValues(
+                      alpha: 0.45,
                     ),
-                    const SizedBox(width: 8),
-                    const Expanded(
-                      child: Text('Không cần bổ sung thêm nguyên liệu.'),
-                    ),
-                  ],
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.check_circle_outline,
+                        color: colorScheme.secondary,
+                        size: 20,
+                      ),
+                      const SizedBox(width: 8),
+                      const Expanded(
+                        child: Text('Không cần bổ sung thêm nguyên liệu.'),
+                      ),
+                    ],
+                  ),
                 )
-              else if (reconciliation.hasMissing) ...[
-                Text(
-                  'Cần bổ sung (chỉ mang tính thông tin):',
-                  style: theme.textTheme.labelLarge,
-                ),
-                const SizedBox(height: 4),
-                ...reconciliation.missingItems.map((missing) {
-                  final qtyText =
-                      missing.missingQuantity?.formatDisplay() ??
-                      (missing.rawUnit ?? '');
-                  final statusLabel =
-                      missing.missingStatus == AiMissingStatus.partial
-                      ? 'Thiếu một phần'
-                      : 'Chưa có trong kho';
-                  return Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 2),
-                    child: Row(
-                      children: [
-                        Icon(
-                          Icons.info_outline,
-                          color: theme.colorScheme.tertiary,
-                          size: 18,
-                        ),
-                        const SizedBox(width: 6),
-                        Expanded(
-                          child: Text(
-                            '${missing.displayName}: thiếu $qtyText ($statusLabel)',
-                          ),
-                        ),
-                      ],
+              else if (reconciliation.hasMissing)
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: colorScheme.tertiaryContainer.withValues(
+                      alpha: 0.55,
                     ),
-                  );
-                }),
-              ],
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Cần bổ sung',
+                        style: theme.textTheme.labelLarge?.copyWith(
+                          color: colorScheme.onTertiaryContainer,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      ...reconciliation.missingItems.map((missing) {
+                        final qtyText =
+                            missing.missingQuantity?.formatDisplay() ??
+                            (missing.rawUnit ?? '');
+                        final statusLabel =
+                            missing.missingStatus == AiMissingStatus.partial
+                            ? 'Thiếu một phần'
+                            : 'Chưa có trong kho';
+                        return Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 2),
+                          child: Row(
+                            children: [
+                              Icon(
+                                Icons.info_outline,
+                                color: colorScheme.tertiary,
+                                size: 18,
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  '${missing.displayName}: thiếu $qtyText ($statusLabel)',
+                                  style: theme.textTheme.bodySmall,
+                                ),
+                              ),
+                            ],
+                          ),
+                        );
+                      }),
+                    ],
+                  ),
+                ),
             ],
-            const SizedBox(height: 16),
-            Text('Các bước chế biến', style: theme.textTheme.titleMedium),
-            const SizedBox(height: 8),
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 16),
+              child: Divider(height: 1),
+            ),
+            Text(
+              'Các bước chế biến',
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: 10),
             ...dish.steps.asMap().entries.map((entry) {
               return Padding(
-                padding: const EdgeInsets.only(bottom: 6),
-                child: Text('${entry.key + 1}. ${entry.value}'),
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      width: 24,
+                      height: 24,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: colorScheme.primaryContainer,
+                        shape: BoxShape.circle,
+                      ),
+                      child: Text(
+                        '${entry.key + 1}',
+                        style: theme.textTheme.labelMedium?.copyWith(
+                          color: colorScheme.onPrimaryContainer,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.only(top: 2),
+                        child: Text(
+                          entry.value,
+                          style: theme.textTheme.bodyMedium,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               );
             }),
             if (state.saveErrorMessage != null) ...[
@@ -961,12 +1616,12 @@ class _CompletedDishCard extends ConsumerWidget {
                 width: double.infinity,
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: theme.colorScheme.errorContainer,
-                  borderRadius: BorderRadius.circular(8),
+                  color: colorScheme.errorContainer,
+                  borderRadius: BorderRadius.circular(12),
                 ),
                 child: Text(
                   state.saveErrorMessage!,
-                  style: TextStyle(color: theme.colorScheme.onErrorContainer),
+                  style: TextStyle(color: colorScheme.onErrorContainer),
                 ),
               ),
             ],
@@ -1001,21 +1656,22 @@ class _CompletedDishCard extends ConsumerWidget {
                 width: double.infinity,
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: theme.colorScheme.primaryContainer,
-                  borderRadius: BorderRadius.circular(8),
+                  color: colorScheme.secondaryContainer,
+                  borderRadius: BorderRadius.circular(12),
                 ),
                 child: Row(
                   children: [
                     Icon(
                       Icons.bookmark_added,
-                      color: theme.colorScheme.onPrimaryContainer,
+                      color: colorScheme.onSecondaryContainer,
                     ),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
                         'Đã lưu "${savedRecipe.name}" vào sổ tay.',
                         style: TextStyle(
-                          color: theme.colorScheme.onPrimaryContainer,
+                          color: colorScheme.onSecondaryContainer,
+                          fontWeight: FontWeight.w500,
                         ),
                       ),
                     ),
@@ -1036,6 +1692,43 @@ class _CompletedDishCard extends ConsumerWidget {
               ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _MetaBadge extends StatelessWidget {
+  const _MetaBadge({this.icon, required this.label});
+
+  final IconData? icon;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: colorScheme.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(
+          color: colorScheme.outlineVariant.withValues(alpha: 0.7),
+        ),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (icon != null) ...[
+            Icon(icon, size: 15, color: colorScheme.onSurfaceVariant),
+            const SizedBox(width: 5),
+          ],
+          Text(
+            label,
+            style: textTheme.labelMedium?.copyWith(fontWeight: FontWeight.w600),
+          ),
+        ],
       ),
     );
   }
@@ -1180,7 +1873,6 @@ class _EditAiIngredientDialogState extends State<_EditAiIngredientDialog> {
                     decoration: InputDecoration(
                       labelText: 'Định lượng',
                       errorText: _errorText,
-                      border: const OutlineInputBorder(),
                     ),
                   ),
                 ),

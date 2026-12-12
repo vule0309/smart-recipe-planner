@@ -2,7 +2,10 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' as sb;
+
+import '../../../core/config/supabase_config.dart';
 
 import '../../pantry/domain/ingredient.dart';
 import '../../pantry/domain/starter_ingredients.dart';
@@ -481,3 +484,40 @@ class SupabaseSyncGateway implements SyncRemoteGateway {
     return latestRaw;
   }
 }
+
+class _NoopSyncRemoteGateway implements SyncRemoteGateway {
+  @override
+  Future<SyncPullBundle> pullChanges({
+    required String ownerId,
+    String? cursorIso,
+  }) async {
+    return const SyncPullBundle(
+      ingredients: [],
+      pantryLots: [],
+      recipes: [],
+      recipeIngredients: [],
+      recipeSteps: [],
+      mealEntries: [],
+    );
+  }
+
+  @override
+  Future<SyncPushResult> pushOperation({
+    required String ownerId,
+    required OutboxEntry entry,
+  }) async {
+    return const SyncPushResult(
+      outcome: SyncPushOutcome.unknownNetworkError,
+      errorCode: 'supabase_not_configured',
+      errorMessage: 'Chưa cấu hình Supabase để đồng bộ.',
+    );
+  }
+}
+
+/// Provides the active [SyncRemoteGateway] for pushing and pulling sync deltas.
+final syncRemoteGatewayProvider = Provider<SyncRemoteGateway>((ref) {
+  if (SupabaseConfig.isConfigured) {
+    return SupabaseSyncGateway(sb.Supabase.instance.client);
+  }
+  return _NoopSyncRemoteGateway();
+});

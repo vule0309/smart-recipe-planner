@@ -96,71 +96,85 @@ class _RecipeFormPageState extends ConsumerState<RecipeFormPage> {
           return Form(
             key: _formKey,
             child: SingleChildScrollView(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  TextFormField(
-                    controller: _nameController,
-                    decoration: const InputDecoration(
-                      labelText: 'Tên món ăn',
-                      hintText: 'Ví dụ: Trứng xào cà chua',
-                      border: OutlineInputBorder(),
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(14),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Thông tin món ăn',
+                            style: Theme.of(context).textTheme.titleMedium
+                                ?.copyWith(fontWeight: FontWeight.w600),
+                          ),
+                          const SizedBox(height: 12),
+                          TextFormField(
+                            controller: _nameController,
+                            decoration: const InputDecoration(
+                              labelText: 'Tên món ăn',
+                              hintText: 'Ví dụ: Trứng xào cà chua',
+                            ),
+                            validator: (v) => (v == null || v.trim().isEmpty)
+                                ? 'Nhập tên món ăn'
+                                : null,
+                          ),
+                          const SizedBox(height: 12),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: TextFormField(
+                                  controller: _servingsController,
+                                  keyboardType: TextInputType.number,
+                                  decoration: const InputDecoration(
+                                    labelText: 'Số khẩu phần gốc',
+                                  ),
+                                  validator: (v) {
+                                    final n = int.tryParse(v?.trim() ?? '');
+                                    if (n == null || n <= 0) {
+                                      return 'Phải >= 1';
+                                    }
+                                    return null;
+                                  },
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: TextFormField(
+                                  controller: _minutesController,
+                                  keyboardType: TextInputType.number,
+                                  decoration: const InputDecoration(
+                                    labelText: 'Thời gian (phút)',
+                                    hintText: 'Tùy chọn',
+                                  ),
+                                  validator: (v) {
+                                    final trimmed = v?.trim() ?? '';
+                                    if (trimmed.isEmpty) return null;
+                                    final n = int.tryParse(trimmed);
+                                    if (n == null || n <= 0) {
+                                      return 'Phải > 0';
+                                    }
+                                    return null;
+                                  },
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
                     ),
-                    validator: (v) => (v == null || v.trim().isEmpty)
-                        ? 'Nhập tên món ăn'
-                        : null,
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextFormField(
-                          controller: _servingsController,
-                          keyboardType: TextInputType.number,
-                          decoration: const InputDecoration(
-                            labelText: 'Số khẩu phần gốc',
-                            border: OutlineInputBorder(),
-                          ),
-                          validator: (v) {
-                            final n = int.tryParse(v?.trim() ?? '');
-                            if (n == null || n <= 0) {
-                              return 'Phải >= 1';
-                            }
-                            return null;
-                          },
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: TextFormField(
-                          controller: _minutesController,
-                          keyboardType: TextInputType.number,
-                          decoration: const InputDecoration(
-                            labelText: 'Thời gian (phút)',
-                            hintText: 'Tùy chọn',
-                            border: OutlineInputBorder(),
-                          ),
-                          validator: (v) {
-                            final trimmed = v?.trim() ?? '';
-                            if (trimmed.isEmpty) return null;
-                            final n = int.tryParse(trimmed);
-                            if (n == null || n <= 0) {
-                              return 'Phải > 0';
-                            }
-                            return null;
-                          },
-                        ),
-                      ),
-                    ],
                   ),
                   const SizedBox(height: 20),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Text(
-                        'Nguyên liệu',
-                        style: Theme.of(context).textTheme.titleMedium,
+                        'Nguyên liệu (${_ingredientRows.length})',
+                        style: Theme.of(context).textTheme.titleMedium
+                            ?.copyWith(fontWeight: FontWeight.w600),
                       ),
                       TextButton.icon(
                         onPressed: () {
@@ -181,8 +195,9 @@ class _RecipeFormPageState extends ConsumerState<RecipeFormPage> {
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Text(
-                        'Các bước chế biến',
-                        style: Theme.of(context).textTheme.titleMedium,
+                        'Các bước chế biến (${_stepControllers.length})',
+                        style: Theme.of(context).textTheme.titleMedium
+                            ?.copyWith(fontWeight: FontWeight.w600),
                       ),
                       TextButton.icon(
                         onPressed: () {
@@ -202,13 +217,35 @@ class _RecipeFormPageState extends ConsumerState<RecipeFormPage> {
                       child: Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
+                          Container(
+                            margin: const EdgeInsets.only(top: 12),
+                            width: 26,
+                            height: 26,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .primaryContainer,
+                              shape: BoxShape.circle,
+                            ),
+                            child: Text(
+                              '${i + 1}',
+                              style: Theme.of(context).textTheme.labelMedium
+                                  ?.copyWith(
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .onPrimaryContainer,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
                           Expanded(
                             child: TextFormField(
                               controller: _stepControllers[i],
                               maxLines: null,
                               decoration: InputDecoration(
                                 labelText: 'Bước ${i + 1}',
-                                border: const OutlineInputBorder(),
                               ),
                             ),
                           ),
@@ -275,147 +312,144 @@ class _RecipeFormPageState extends ConsumerState<RecipeFormPage> {
         ? row.unit!
         : (selectedCatalog?.defaultUnit ?? MeasurementUnit.gram);
 
-    return Card(
-      margin: const EdgeInsets.only(bottom: 10),
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: SearchablePickerField<String?>(
-                    labelText: 'Chọn nguyên liệu',
-                    sheetTitle: 'Chọn nguyên liệu',
-                    selectedValue: row.isCustomOptional
-                        ? null
-                        : (selectedCatalog?.id),
-                    options: [
-                      for (final item in catalog)
-                        PickerOption<String?>(
-                          value: item.id,
-                          label: item.name,
-                          subtitle:
-                              'Đơn vị mặc định: ${item.defaultUnit.labelVi}',
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Card(
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: SearchablePickerField<String?>(
+                      labelText: 'Chọn nguyên liệu',
+                      sheetTitle: 'Chọn nguyên liệu',
+                      selectedValue: row.isCustomOptional
+                          ? null
+                          : (selectedCatalog?.id),
+                      options: [
+                        for (final item in catalog)
+                          PickerOption<String?>(
+                            value: item.id,
+                            label: item.name,
+                            subtitle:
+                                'Đơn vị mặc định: ${item.defaultUnit.labelVi}',
+                          ),
+                        const PickerOption<String?>(
+                          value: null,
+                          label: 'Gia vị / tùy chọn khác',
+                          subtitle: 'Nhập tên tự do, không trừ kho chuẩn',
                         ),
-                      const PickerOption<String?>(
-                        value: null,
-                        label: 'Gia vị / tùy chọn khác',
-                        subtitle: 'Nhập tên tự do, không trừ kho chuẩn',
-                      ),
-                    ],
-                    onChanged: (value) {
-                      setState(() {
-                        if (value == null) {
-                          row.isCustomOptional = true;
-                          row.isOptional = true;
-                          row.ingredientId = null;
-                        } else {
-                          final picked = catalog.firstWhere(
-                            (e) => e.id == value,
-                          );
-                          row.isCustomOptional = false;
-                          row.ingredientId = picked.id;
-                          row.unit = picked.defaultUnit;
-                          row.customNameController.text = picked.name;
-                        }
-                      });
-                    },
+                      ],
+                      onChanged: (value) {
+                        setState(() {
+                          if (value == null) {
+                            row.isCustomOptional = true;
+                            row.isOptional = true;
+                            row.ingredientId = null;
+                          } else {
+                            final picked = catalog.firstWhere(
+                              (e) => e.id == value,
+                            );
+                            row.isCustomOptional = false;
+                            row.ingredientId = picked.id;
+                            row.unit = picked.defaultUnit;
+                            row.customNameController.text = picked.name;
+                          }
+                        });
+                      },
+                    ),
+                  ),
+                  if (_ingredientRows.length > 1)
+                    IconButton(
+                      tooltip: 'Xóa nguyên liệu',
+                      onPressed: () {
+                        setState(() {
+                          final removed = _ingredientRows.removeAt(index);
+                          removed.dispose();
+                        });
+                      },
+                      icon: const Icon(Icons.delete_outline),
+                    ),
+                ],
+              ),
+              if (row.isCustomOptional) ...[
+                const SizedBox(height: 10),
+                TextFormField(
+                  controller: row.customNameController,
+                  decoration: const InputDecoration(
+                    labelText: 'Tên nguyên liệu / gia vị',
+                    hintText: 'Ví dụ: Muối tiêu',
                   ),
                 ),
-                if (_ingredientRows.length > 1)
-                  IconButton(
-                    tooltip: 'Xóa nguyên liệu',
-                    onPressed: () {
-                      setState(() {
-                        final removed = _ingredientRows.removeAt(index);
-                        removed.dispose();
-                      });
-                    },
-                    icon: const Icon(Icons.delete_outline),
-                  ),
               ],
-            ),
-            if (row.isCustomOptional) ...[
               const SizedBox(height: 10),
-              TextFormField(
-                controller: row.customNameController,
-                decoration: const InputDecoration(
-                  labelText: 'Tên nguyên liệu / gia vị',
-                  hintText: 'Ví dụ: Muối tiêu',
-                  border: OutlineInputBorder(),
-                ),
+              Row(
+                children: [
+                  Expanded(
+                    flex: 3,
+                    child: TextFormField(
+                      controller: row.qtyController,
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
+                      decoration: InputDecoration(
+                        labelText: row.isCustomOptional
+                            ? 'Số lượng (tùy chọn)'
+                            : 'Số lượng',
+                      ),
+                      validator: (value) {
+                        final trimmed = value?.trim() ?? '';
+                        if (trimmed.isEmpty) {
+                          return row.isCustomOptional ? null : 'Nhập số lượng';
+                        }
+                        final parsed = double.tryParse(
+                          trimmed.replaceAll(',', '.'),
+                        );
+                        if (parsed == null || parsed.isNaN || parsed <= 0) {
+                          return 'Phải > 0';
+                        }
+                        return null;
+                      },
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    flex: 2,
+                    child: DropdownButtonFormField<MeasurementUnit>(
+                      initialValue: activeUnit,
+                      isExpanded: true,
+                      decoration: const InputDecoration(labelText: 'Đơn vị'),
+                      items: compatibleUnits
+                          .map(
+                            (u) => DropdownMenuItem(
+                              value: u,
+                              child: Text(
+                                u.labelVi,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          )
+                          .toList(growable: false),
+                      onChanged: (v) {
+                        if (v != null) setState(() => row.unit = v);
+                      },
+                    ),
+                  ),
+                ],
+              ),
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                value: row.isOptional,
+                title: const Text('Nguyên liệu tùy chọn'),
+                onChanged: (v) {
+                  setState(() => row.isOptional = v ?? false);
+                },
               ),
             ],
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                Expanded(
-                  flex: 3,
-                  child: TextFormField(
-                    controller: row.qtyController,
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
-                    ),
-                    decoration: InputDecoration(
-                      labelText: row.isCustomOptional
-                          ? 'Số lượng (tùy chọn)'
-                          : 'Số lượng',
-                      border: const OutlineInputBorder(),
-                    ),
-                    validator: (value) {
-                      final trimmed = value?.trim() ?? '';
-                      if (trimmed.isEmpty) {
-                        return row.isCustomOptional ? null : 'Nhập số lượng';
-                      }
-                      final parsed = double.tryParse(
-                        trimmed.replaceAll(',', '.'),
-                      );
-                      if (parsed == null || parsed.isNaN || parsed <= 0) {
-                        return 'Phải > 0';
-                      }
-                      return null;
-                    },
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  flex: 2,
-                  child: DropdownButtonFormField<MeasurementUnit>(
-                    initialValue: activeUnit,
-                    isExpanded: true,
-                    decoration: const InputDecoration(
-                      labelText: 'Đơn vị',
-                      border: OutlineInputBorder(),
-                    ),
-                    items: compatibleUnits
-                        .map(
-                          (u) => DropdownMenuItem(
-                            value: u,
-                            child: Text(
-                              u.labelVi,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                        )
-                        .toList(growable: false),
-                    onChanged: (v) {
-                      if (v != null) setState(() => row.unit = v);
-                    },
-                  ),
-                ),
-              ],
-            ),
-            CheckboxListTile(
-              contentPadding: EdgeInsets.zero,
-              value: row.isOptional,
-              title: const Text('Nguyên liệu tùy chọn'),
-              onChanged: (v) {
-                setState(() => row.isOptional = v ?? false);
-              },
-            ),
-          ],
+          ),
         ),
       ),
     );

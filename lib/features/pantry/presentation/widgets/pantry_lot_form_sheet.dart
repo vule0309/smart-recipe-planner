@@ -231,28 +231,84 @@ class _PantryLotFormSheetState extends ConsumerState<PantryLotFormSheet> {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 12),
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: const Icon(Icons.event_outlined),
-                    title: const Text('Hạn sử dụng'),
-                    subtitle: Text(
-                      _expiryDate == null
-                          ? 'Chưa có thông tin hạn dùng'
-                          : _formatDateVi(_expiryDate!),
+                  const SizedBox(height: 16),
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: Theme.of(context).colorScheme.surfaceContainerLow
+                          .withValues(alpha: 0.7),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: Theme.of(context).colorScheme.outlineVariant
+                            .withValues(alpha: 0.6),
+                      ),
                     ),
-                    trailing: Row(
-                      mainAxisSize: MainAxisSize.min,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        if (_expiryDate != null)
-                          IconButton(
-                            tooltip: 'Xóa hạn sử dụng',
-                            onPressed: () => setState(() => _expiryDate = null),
-                            icon: const Icon(Icons.clear),
-                          ),
-                        TextButton(
-                          onPressed: _pickExpiryDate,
-                          child: const Text('Chọn ngày'),
+                        Row(
+                          children: [
+                            const Icon(Icons.event_outlined, size: 20),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  const Text(
+                                    'Hạn sử dụng',
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                  Text(
+                                    _expiryDate == null
+                                        ? 'Chưa có thông tin hạn dùng'
+                                        : _formatDateVi(_expiryDate!),
+                                    style: Theme.of(context).textTheme.bodySmall
+                                        ?.copyWith(
+                                          color: Theme.of(context)
+                                              .colorScheme
+                                              .onSurfaceVariant,
+                                        ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            if (_expiryDate != null)
+                              IconButton(
+                                tooltip: 'Xóa hạn sử dụng',
+                                onPressed: () =>
+                                    setState(() => _expiryDate = null),
+                                icon: const Icon(Icons.clear, size: 20),
+                              ),
+                            TextButton(
+                              onPressed: _pickExpiryDate,
+                              child: const Text('Chọn ngày'),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 6,
+                          children: [
+                            for (final days in [3, 7, 14, 30])
+                              ActionChip(
+                                label: Text(
+                                  days == 30 ? '+1 tháng' : '+$days ngày',
+                                ),
+                                onPressed: () {
+                                  final target = DateTime.now().add(
+                                    Duration(days: days),
+                                  );
+                                  setState(
+                                    () => _expiryDate = LocalDate.fromDateTime(
+                                      target,
+                                    ),
+                                  );
+                                },
+                              ),
+                          ],
                         ),
                       ],
                     ),

@@ -89,9 +89,21 @@ void main() {
       network.add(true);
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('shell_sync_banner')), findsNothing);
+      expect(
+        find.byKey(const ValueKey('shell_reconnected_banner')),
+        findsOneWidget,
+      );
+      expect(find.text('Đã kết nối mạng trở lại'), findsOneWidget);
       await tester.pump(const Duration(seconds: 1));
       await tester.pumpAndSettle();
       expect(sync.calls, greaterThan(before));
+      // Reconnected banner auto-dismisses after 3 seconds total.
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('shell_reconnected_banner')),
+        findsNothing,
+      );
       final now = DateTime.now().toUtc();
       final entry = OutboxEntry(
         operationId: 'new-change',
@@ -153,6 +165,10 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('shell_sync_banner')), findsNothing);
+      expect(
+        find.byKey(const ValueKey('shell_reconnected_banner')),
+        findsNothing,
+      );
       expect(find.byType(Badge), findsNothing);
       await tester.tap(find.text('Thiết lập'));
       await tester.pumpAndSettle();
@@ -205,10 +221,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Đồng bộ dữ liệu'), findsNothing);
       expect(find.text('Cập nhật ngay'), findsNothing);
-      expect(
-        find.textContaining('Một số thay đổi chưa lưu được'),
-        findsOneWidget,
-      );
+      expect(find.textContaining('Đã kết nối mạng'), findsOneWidget);
       // Switch to Dark Mode and verify no overflow/layout errors on mobile size.
       await tester.tap(find.text('Tối'));
       await tester.pumpAndSettle();

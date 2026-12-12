@@ -4,7 +4,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/errors/app_failure.dart';
 import '../../../core/quantity/exact_quantity.dart';
 import '../../meal_plans/domain/cooking_event.dart';
-import '../data/drift_sync_reconciliation_repository.dart';
 import '../domain/sync_conflict.dart';
 import 'sync_controller.dart';
 
@@ -30,7 +29,7 @@ class SyncResolutionSheet extends ConsumerStatefulWidget {
     String mealEntryId,
   ) async {
     final conflicts = await ref
-        .read(syncReconciliationRepositoryProvider)
+        .read(syncControllerProvider.notifier)
         .listConflicts();
     if (!context.mounted) return;
     final match = conflicts.where((c) => c.mealEntryId == mealEntryId).toList();
@@ -256,7 +255,7 @@ class _SyncResolutionSheetState extends ConsumerState<SyncResolutionSheet> {
     });
     try {
       await ref
-          .read(syncReconciliationRepositoryProvider)
+          .read(syncControllerProvider.notifier)
           .cancelRejectedCooking(widget.conflict.rejectedOperation.operationId);
       if (!mounted) return;
       Navigator.of(context).pop();
@@ -296,7 +295,7 @@ class _SyncResolutionSheetState extends ConsumerState<SyncResolutionSheet> {
     });
     try {
       await ref
-          .read(syncReconciliationRepositoryProvider)
+          .read(syncControllerProvider.notifier)
           .resubmitRejectedCooking(
             rejectedOperationId: widget.conflict.rejectedOperation.operationId,
             adjustedUsages: adjustedUsages,

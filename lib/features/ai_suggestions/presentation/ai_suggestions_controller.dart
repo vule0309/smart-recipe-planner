@@ -1,9 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:supabase_flutter/supabase_flutter.dart' as sb;
 
-import '../../../core/config/supabase_config.dart';
 import '../../../core/errors/app_failure.dart';
 import '../../../core/errors/result.dart';
 import '../../../core/network/network_status_provider.dart';
@@ -15,32 +13,13 @@ import '../../pantry/domain/ingredient.dart';
 import '../../pantry/presentation/pantry_controller.dart';
 import '../../recipes/data/drift_recipe_repository.dart';
 import '../../recipes/domain/recipe.dart';
-import '../data/supabase_ai_gateway.dart';
+import '../data/supabase_ai_gateway.dart' show aiSuggestionGatewayProvider;
 import '../domain/ai_dish_pantry_reconciler.dart';
-import '../domain/ai_gateway.dart';
 import '../domain/ai_suggestion_contract.dart';
 
 export '../../../core/network/network_status_provider.dart'
     show networkCheckerProvider;
-
-class _UnconfiguredAiGateway implements AiSuggestionGateway {
-  @override
-  Stream<AiStreamEvent> streamSuggestion(AiSuggestionRequest request) async* {
-    yield const AiStreamErrorEvent(
-      code: 'supabase_not_configured',
-      message: 'Chưa cấu hình kết nối Supabase cho tính năng AI.',
-      retryable: false,
-    );
-  }
-}
-
-/// Provides the active [AiSuggestionGateway] for streaming recipe suggestions.
-final aiSuggestionGatewayProvider = Provider<AiSuggestionGateway>((ref) {
-  if (SupabaseConfig.isConfigured) {
-    return SupabaseAiGateway(client: sb.Supabase.instance.client);
-  }
-  return _UnconfiguredAiGateway();
-});
+export '../data/supabase_ai_gateway.dart' show aiSuggestionGatewayProvider;
 
 /// Lifecycle states of an AI suggestion request.
 enum AiSuggestionStatus {

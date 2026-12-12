@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' as sb;
 
 import '../../../core/config/supabase_config.dart';
@@ -156,3 +157,22 @@ class SupabaseAiGateway implements AiSuggestionGateway {
     return controller.stream;
   }
 }
+
+class _UnconfiguredAiGateway implements AiSuggestionGateway {
+  @override
+  Stream<AiStreamEvent> streamSuggestion(AiSuggestionRequest request) async* {
+    yield const AiStreamErrorEvent(
+      code: 'supabase_not_configured',
+      message: 'Chưa cấu hình kết nối Supabase cho tính năng AI.',
+      retryable: false,
+    );
+  }
+}
+
+/// Provides the active [AiSuggestionGateway] for streaming recipe suggestions.
+final aiSuggestionGatewayProvider = Provider<AiSuggestionGateway>((ref) {
+  if (SupabaseConfig.isConfigured) {
+    return SupabaseAiGateway(client: sb.Supabase.instance.client);
+  }
+  return _UnconfiguredAiGateway();
+});
